@@ -1,6 +1,6 @@
 # 📈 RegIntel AI: SEC Regulatory Intelligence for Crypto & Fintech
 
-**Live demo:** _add your Streamlit link here_
+**Live demo:** _https://regintel-ai-v1.streamlit.app/_
 
 RegIntel AI is an AI research assistant for U.S. financial regulation and legislation affecting crypto and fintech. Ask it anything, and it **searches official government sources live** (SEC press releases, the Federal Register, and Congress.gov) and answers with a source link for every fact.
 
