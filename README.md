@@ -2,7 +2,7 @@
 
 **Live demo:** _add your Streamlit link here_
 
-RegIntel AI tracks the latest U.S. Securities and Exchange Commission (SEC) press releases, ranks them by relevance to crypto and fintech companies, and lets you **chat with an AI assistant that answers only from the official SEC releases**, with a source link for every answer.
+RegIntel AI is an AI research assistant for U.S. financial regulation and legislation affecting crypto and fintech. Ask it anything, and it **searches official government sources live** (SEC press releases, the Federal Register, and Congress.gov) and answers with a source link for every fact.
 
 > Built by **Matthew Lazo**, Political Science, Villanova University
 
@@ -10,43 +10,45 @@ RegIntel AI tracks the latest U.S. Securities and Exchange Commission (SEC) pres
 
 ## Why I built it
 
-Compliance and policy teams at crypto and fintech firms have to keep up with a constant stream of SEC activity: proposed rules, final rules, enforcement actions, and guidance. Most of it is long, technical, and only some of it matters to a given business. RegIntel AI is a first-pass filter. It surfaces what's relevant, explains it in plain English, and always links back to the primary source.
+Compliance and policy teams at crypto and fintech firms have to track two moving targets: **regulators** (SEC and CFTC proposals, final rules, enforcement) and **Congress** (market-structure and stablecoin bills). The information is spread across several government sites, long, and technical. RegIntel AI is a first-pass research tool. It finds what's relevant, explains it in plain English, and always links back to the primary source.
 
 ## What it does
 
 | Feature | Description |
 |---|---|
-| 💬 **Ask the bot** | Chat about recent SEC activity ("What should a crypto exchange pay attention to?"). Answers are grounded in the loaded releases and cite their sources. |
+| 💬 **Ask the bot** | Ask anything ("What crypto bills are in Congress and where do they stand?", "Any open SEC comment periods on crypto?"). The AI decides which official sources to search, looks them up live, and cites every one. |
 | 📊 **Dashboard** | Every recent SEC press release, scored and ranked for crypto/fintech relevance, filterable by action type. |
 | 📄 **Regulatory reports** | Pick a release and get a structured briefing (summary, type of action, relevance, deadlines, open legal questions) written from the **full** release text. |
 
 ## How it works
 
 ```
-SEC press-release RSS feed ──► Parse & clean
-                                   │
-                                   ▼
-                  Rule-based classifier & relevance scoring
-        (proposed rule · final rule · enforcement · outreach · …)
-                                   │
-              ┌────────────────────┼────────────────────┐
-              ▼                    ▼                    ▼
-         Dashboard        Full-text scraping     Chat knowledge base
-                          of each release        (top releases in full)
-                                   │                    │
-                                   └──────► Gemini ◄────┘
-                                (retries + backup models)
+                         Your question
+                               │
+                               ▼
+                 Gemini (with function calling)
+          decides which official sources to search
+     ┌──────────────────┬──────────────────┬──────────────────┐
+     ▼                  ▼                  ▼                  ▼
+ SEC press         Federal Register    GovInfo bill      Congress.gov
+ releases (RSS)    API: SEC & CFTC     search: bills     API: status,
+ + full text       proposed & final    by keyword        sponsor, CRS
+                   rules, deadlines                      summary
+     └──────────────────┴─────────┬────────┴──────────────────┘
+                                  ▼
+               Answer with a source link for every fact
 ```
 
 **Design choices**
-- **Grounded answers, not guesses.** The assistant may answer only from the SEC releases it was given, must cite them, and must say when something isn't in the data. It separates *proposed* rules from *final* ones and treats *charges* as allegations, not findings.
-- **Transparent scoring.** Relevance scores come from explainable keyword weights, and the dashboard shows *why* each release ranked where it did.
-- **Reliability.** If an AI model is overloaded, the app retries with backoff and then falls back to other models. If AI is unavailable altogether, it still produces a rule-based brief.
-- **Respectful data use.** Requests identify the app with a contact email and are throttled, following the SEC's fair-access policy.
+- **Tool-calling agent, grounded answers.** The model doesn't answer from memory about current events. It calls live search tools, and every specific fact (rule, bill, date, deadline, status) must come from a tool result and be cited. General background concepts are labeled as such.
+- **Precise about legal status.** It separates *proposed* from *final* rules, *introduced or passed one chamber* from *law*, and *charges* (allegations) from findings, and it flags open comment deadlines against today's date.
+- **Transparent scoring.** The dashboard ranks SEC releases with explainable keyword weights and shows *why* each one ranked.
+- **Reliability.** Requests time out instead of hanging, overloaded models are retried and then swapped for backups, API responses are cached, and a rule-based brief is the fallback if AI is down.
+- **Respectful data use.** Requests identify the app with a contact email and stay within each source's fair-access limits.
 
 ## Tech stack
 
-Python · Streamlit · Google Gemini API (`google-genai`) · BeautifulSoup · pandas · SEC RSS feed
+Python · Streamlit · Google Gemini API (`google-genai`, function calling) · Federal Register API · GovInfo API · Congress.gov API · BeautifulSoup · pandas
 
 ## Run it locally
 
@@ -56,13 +58,16 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # then add your key
 streamlit run app.py
 ```
 
-Get a free Gemini API key at [Google AI Studio](https://aistudio.google.com/apikey).
+Keys (all free):
+- `GEMINI_API_KEY`: [Google AI Studio](https://aistudio.google.com/apikey)
+- `DATA_GOV_API_KEY`: [api.data.gov](https://api.data.gov/signup/), used for bill search and status (falls back to the low-limit `DEMO_KEY` if omitted)
+- The Federal Register API needs no key.
 
 ## Limitations & next steps
 
-- Covers the SEC's latest ~25 press releases. It doesn't cover company filings (10-K, 10-Q, 8-K) or older history yet.
-- Action types and scores are keyword-based screening and should be confirmed against the source.
-- **Next:** EDGAR filings search, a daily email digest of new crypto-relevant releases, and coverage of other regulators (CFTC, OCC, Federal Reserve).
+- Covers SEC press releases (latest ~25), SEC & CFTC rules in the Federal Register, and bills in Congress. It doesn't cover company filings (10-K, 10-Q, 8-K), court decisions, or state law yet.
+- Dashboard types and scores are keyword-based screening and should be confirmed against the source.
+- **Next:** EDGAR filings search, a daily email digest of new crypto-relevant actions, and more regulators (OCC, Federal Reserve, Treasury).
 
 ---
 

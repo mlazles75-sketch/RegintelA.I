@@ -35,7 +35,6 @@ def secret(name, default=None):
 SEC_FEED_URL = "https://www.sec.gov/news/pressreleases.rss"
 CONTACT_EMAIL = secret("SEC_CONTACT_EMAIL", "regintel-ai@example.com")
 HEADERS = {"User-Agent": f"RegIntelAI student research project {CONTACT_EMAIL}"}
-TOP_N_FOR_CHAT = 6
 
 PREFERRED_MODELS = [
     "gemini-3.8-flash",
@@ -145,22 +144,243 @@ def load_announcements():
     return items, datetime.now().strftime("%b %d, %Y %I:%M %p")
 
 
-@st.cache_data(ttl=86400, show_spinner=False)
-def get_article_text(url: str, max_chars: int = 15000) -> str:
+def _download_article(url: str, max_chars: int = 15000) -> str:
+    """Plain (uncached) download, safe to run in parallel threads."""
     if not url:
         return ""
     try:
         req = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urllib.request.urlopen(req, timeout=8) as resp:
             page = resp.read().decode("utf-8", errors="replace")
         soup = BeautifulSoup(page, "html.parser")
         for tag in soup(["script", "style", "nav", "header", "footer", "noscript", "aside"]):
             tag.decompose()
         body = soup.find("article") or soup.find("main") or soup.body or soup
-        time.sleep(0.2)  # stay well under the SEC's fair-access limit
         return re.sub(r"\s+", " ", body.get_text(" ", strip=True))[:max_chars]
     except Exception:
         return ""
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_article_text(url: str, max_chars: int = 15000) -> str:
+    return _download_article(url, max_chars)
+
+
+# --------------------------------------------------------------------------
+# Live research tools: the AI calls these to look things up for each question
+# --------------------------------------------------------------------------
+import json
+import html as html_lib
+import urllib.parse
+
+DATA_GOV_KEY = (secret("DATA_GOV_API_KEY") or "DEMO_KEY").strip()
+
+
+def current_congress(today=None) -> int:
+    year = (today or datetime.now()).year
+    return (year - 1789) // 2 + 1   # 2025–2026 → 119th Congress
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _http_json(url: str, body: dict | None = None, timeout: int = 12):
+    """GET (or POST when body is given) a JSON API. Cached for an hour."""
+    data = json.dumps(body).encode() if body is not None else None
+    headers = dict(HEADERS, Accept="application/json")
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+
+def _clean(text: str, limit: int = 600) -> str:
+    text = re.sub(r"<[^>]+>", " ", html_lib.unescape(text or ""))
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:limit] + ("…" if len(text) > limit else "")
+
+
+# ---- SEC press releases (already loaded) ----------------------------------
+def search_sec_press_releases(query: str) -> dict:
+    """Search the SEC's latest press releases (roughly the last 2–3 months of SEC
+    announcements: enforcement actions, rule proposals, statements, events).
+
+    Args:
+        query: Keywords to look for, e.g. "crypto custody" or "fraud".
+    """
+    words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 2]
+    scored = []
+    for i, a in enumerate(announcements):
+        text = f"{a['title']} {a['description']}".lower()
+        hits = sum(text.count(w) for w in words)
+        if hits:
+            scored.append((hits, i))
+    scored.sort(reverse=True)
+    results = []
+    for rank, (_, i) in enumerate(scored[:6]):
+        a = announcements[i]
+        item = {"title": a["title"], "date": a["date_text"], "type": a["action_type"],
+                "link": a["link"], "summary": a["description"]}
+        if rank < 2:   # read the two best matches in full
+            item["full_text_excerpt"] = get_article_text(a["link"], 5000)
+        results.append(item)
+    return {"source": "SEC press releases (sec.gov)", "results": results,
+            "note": "No matching press releases." if not results else ""}
+
+
+# ---- Federal Register: official proposed & final rules --------------------
+FR_AGENCIES = {
+    "SEC": ["securities-and-exchange-commission"],
+    "CFTC": ["commodity-futures-trading-commission"],
+    "both": ["securities-and-exchange-commission", "commodity-futures-trading-commission"],
+}
+FR_TYPES = {"proposed": ["PRORULE"], "final": ["RULE"], "any": ["PRORULE", "RULE"]}
+
+
+def search_federal_register(query: str, rule_type: str = "any", agency: str = "SEC") -> dict:
+    """Search the Federal Register, the official U.S. government record of proposed
+    and final rules, for SEC and/or CFTC rulemaking of any date. Results include
+    comment deadlines and effective dates.
+
+    Args:
+        query: Keywords, e.g. "crypto custody", "stablecoin", "transfer agent".
+        rule_type: "proposed", "final", or "any".
+        agency: "SEC", "CFTC", or "both".
+    """
+    params = [("conditions[term]", query), ("order", "relevance"), ("per_page", "8")]
+    for slug in FR_AGENCIES.get(agency, FR_AGENCIES["SEC"]):
+        params.append(("conditions[agencies][]", slug))
+    for t in FR_TYPES.get(rule_type, FR_TYPES["any"]):
+        params.append(("conditions[type][]", t))
+    for f in ["title", "type", "abstract", "publication_date", "comments_close_on",
+              "effective_on", "html_url", "docket_ids", "agency_names"]:
+        params.append(("fields[]", f))
+    url = "https://www.federalregister.gov/api/v1/documents.json?" + urllib.parse.urlencode(params)
+    try:
+        data = _http_json(url)
+    except Exception as e:
+        return {"error": f"Federal Register search failed: {e}"}
+    results = [{
+        "title": d.get("title"),
+        "type": d.get("type"),
+        "agencies": d.get("agency_names"),
+        "published": d.get("publication_date"),
+        "comments_close_on": d.get("comments_close_on"),
+        "effective_on": d.get("effective_on"),
+        "docket_ids": d.get("docket_ids"),
+        "abstract": _clean(d.get("abstract"), 700),
+        "link": d.get("html_url"),
+    } for d in data.get("results", [])]
+    return {"source": "Federal Register (federalregister.gov)", "total_matches": data.get("count", 0),
+            "results": results, "today": datetime.now().strftime("%Y-%m-%d")}
+
+
+# ---- Congress: bills ---------------------------------------------------------
+BILL_PAGE = {"hr": "house-bill", "s": "senate-bill", "hjres": "house-joint-resolution",
+             "sjres": "senate-joint-resolution", "hres": "house-resolution",
+             "sres": "senate-resolution", "hconres": "house-concurrent-resolution",
+             "sconres": "senate-concurrent-resolution"}
+BILL_LABEL = {"hr": "H.R.", "s": "S.", "hjres": "H.J.Res.", "sjres": "S.J.Res.", "hres": "H.Res.",
+              "sres": "S.Res.", "hconres": "H.Con.Res.", "sconres": "S.Con.Res."}
+VERSION_STAGE = {"ih": "Introduced in House", "is": "Introduced in Senate",
+                 "rh": "Reported in House", "rs": "Reported in Senate",
+                 "rfs": "Passed House, referred to Senate", "rfh": "Passed Senate, referred to House",
+                 "eh": "Passed House", "es": "Passed Senate", "eah": "House agreed to Senate amendment",
+                 "eas": "Senate agreed to House amendment", "pcs": "Placed on Senate calendar",
+                 "pch": "Placed on House calendar", "enr": "Passed both chambers (sent to President)"}
+
+
+def _congress_url(congress: int, bill_type: str, number) -> str:
+    suffix = {1: "st", 2: "nd", 3: "rd"}.get(congress % 10 if congress % 100 not in (11, 12, 13) else 0, "th")
+    return f"https://www.congress.gov/bill/{congress}{suffix}-congress/{BILL_PAGE.get(bill_type, 'house-bill')}/{number}"
+
+
+def search_congress_bills(query: str, congress: int = 0) -> dict:
+    """Search bills introduced in the U.S. Congress (legislation, not agency rules),
+    e.g. crypto market-structure or stablecoin bills. Returns each bill's number,
+    title, and the furthest stage its text has reached.
+
+    Args:
+        query: Keywords, e.g. "digital asset market structure" or "stablecoin".
+        congress: Congress number (e.g. 119). Use 0 for the current Congress.
+    """
+    congress = congress or current_congress()
+    body = {"query": f"({query}) collection:BILLS congress:{congress}",
+            "pageSize": "25", "offsetMark": "*",
+            "sorts": [{"field": "score", "sortOrder": "DESC"}]}
+    try:
+        data = _http_json(f"https://api.govinfo.gov/search?api_key={DATA_GOV_KEY}", body)
+    except Exception as e:
+        return {"error": f"Bill search failed: {e}"}
+
+    bills = {}
+    for r in data.get("results", []):
+        pid = r.get("packageId") or ""
+        m = re.match(r"BILLS-(\d+)([a-z]+?)(\d+)([a-z]+)$", pid)
+        if not m:
+            continue
+        c, btype, num, version = int(m[1]), m[2], int(m[3]), m[4]
+        key = (c, btype, num)
+        entry = bills.setdefault(key, {
+            "bill": f"{BILL_LABEL.get(btype, btype.upper())} {num}",
+            "congress": c, "bill_type": btype, "bill_number": num,
+            "title": r.get("title"), "versions": [], "link": _congress_url(c, btype, num)})
+        entry["versions"].append({"stage": VERSION_STAGE.get(version, version), "date": r.get("dateIssued")})
+    results = list(bills.values())[:8]
+    for b in results:
+        b["versions"].sort(key=lambda v: v["date"] or "")
+        b["latest_text_version"] = b["versions"][-1] if b["versions"] else None
+        del b["versions"]
+    return {"source": "GovInfo / Congress.gov", "congress": congress, "results": results,
+            "note": "Use get_bill_status for the latest action, sponsor and summary."}
+
+
+def get_bill_status(congress: int, bill_type: str, bill_number: int) -> dict:
+    """Get the latest status of one bill from Congress.gov: latest action, sponsor,
+    cosponsor count, and the official Congressional Research Service summary.
+
+    Args:
+        congress: Congress number, e.g. 119.
+        bill_type: "hr", "s", "hjres", "sjres", "hres", "sres", "hconres" or "sconres".
+        bill_number: The bill number, e.g. 3633.
+    """
+    base = f"https://api.congress.gov/v3/bill/{congress}/{bill_type.lower()}/{bill_number}"
+    try:
+        bill = _http_json(f"{base}?format=json&api_key={DATA_GOV_KEY}").get("bill", {})
+    except Exception as e:
+        return {"error": f"Congress.gov lookup failed: {e}"}
+    summary = ""
+    try:
+        sums = _http_json(f"{base}/summaries?format=json&api_key={DATA_GOV_KEY}").get("summaries", [])
+        if sums:
+            latest = sorted(sums, key=lambda s: s.get("updateDate") or "")[-1]
+            summary = _clean(latest.get("text"), 2500)
+    except Exception:
+        pass
+    sponsors = bill.get("sponsors") or []
+    latest = bill.get("latestAction") or {}
+    return {
+        "source": "Congress.gov",
+        "bill": f"{BILL_LABEL.get(bill_type.lower(), bill_type.upper())} {bill_number}",
+        "title": bill.get("title"),
+        "introduced": bill.get("introducedDate"),
+        "sponsor": sponsors[0].get("fullName") if sponsors else None,
+        "cosponsors": (bill.get("cosponsors") or {}).get("count"),
+        "policy_area": (bill.get("policyArea") or {}).get("name"),
+        "latest_action": {"date": latest.get("actionDate"), "text": latest.get("text")},
+        "became_law": bool(bill.get("laws")),
+        "crs_summary": summary or "No official summary yet.",
+        "link": _congress_url(congress, bill_type.lower(), bill_number),
+    }
+
+
+TOOLS = {f.__name__: f for f in [search_sec_press_releases, search_federal_register,
+                                 search_congress_bills, get_bill_status]}
+TOOL_LABELS = {
+    "search_sec_press_releases": "Searching SEC press releases",
+    "search_federal_register": "Searching the Federal Register for rules",
+    "search_congress_bills": "Searching bills in Congress",
+    "get_bill_status": "Checking bill status on Congress.gov",
+}
 
 
 # --------------------------------------------------------------------------
@@ -178,7 +398,8 @@ def get_gemini():
 def _connect_gemini(key):
     from google import genai
 
-    client = genai.Client(api_key=key)
+    from google.genai import types
+    client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=45_000))  # 45s max per request
     try:
         available = {
             m.name.replace("models/", "")
@@ -195,25 +416,63 @@ TEMPORARY_ERRORS = ("429", "500", "503", "UNAVAILABLE", "RESOURCE_EXHAUSTED",
                     "high demand", "overloaded")
 
 
-def ask_gemini(contents, system_instruction=None, retries_per_model=2):
+def _run_with_tools(client, model, contents, config, use_tools, on_status):
+    """One model attempt. If tools are on, let the model call them (up to 5 rounds)."""
+    from google.genai import types
+
+    for _ in range(5 if use_tools else 1):
+        resp = client.models.generate_content(model=model, contents=contents, config=config)
+        calls = resp.function_calls if use_tools else None
+        if not calls:
+            return resp.text
+        contents.append(resp.candidates[0].content)   # keep the model's tool request
+        parts = []
+        for call in calls:
+            args = dict(call.args or {})
+            if on_status:
+                hint = args.get("query") or args.get("bill_number") or ""
+                on_status(f"{TOOL_LABELS.get(call.name, call.name)}… {hint}".strip())
+            fn = TOOLS.get(call.name)
+            try:
+                result = fn(**args) if fn else {"error": f"Unknown tool {call.name}"}
+            except Exception as e:
+                result = {"error": str(e)[:300]}
+            parts.append(types.Part.from_function_response(name=call.name, response={"result": result}))
+        contents.append(types.Content(role="user", parts=parts))
+    # Too many lookups: ask for a final answer with what it has
+    final_cfg = config.model_copy(update={"tools": None})
+    return client.models.generate_content(model=model, contents=contents, config=final_cfg).text
+
+
+def ask_gemini(contents, system_instruction=None, retries_per_model=2, on_status=None, use_tools=False):
     """Returns (text, model_used) or (None, None)."""
     client, models = get_gemini()
     if client is None:
         return None, None
     from google.genai import types
 
-    config = types.GenerateContentConfig(system_instruction=system_instruction) if system_instruction else None
+    if isinstance(contents, str):
+        contents = [{"role": "user", "parts": [{"text": contents}]}]
+    base_contents = [c if isinstance(c, types.Content) else types.Content.model_validate(c) for c in contents]
+    cfg = {"system_instruction": system_instruction} if system_instruction else {}
+    if use_tools:
+        cfg["tools"] = list(TOOLS.values())
+        cfg["automatic_function_calling"] = types.AutomaticFunctionCallingConfig(disable=True)
+    config = types.GenerateContentConfig(**cfg)
+
     last_good = st.session_state.get("last_good_model")
     order = sorted(models, key=lambda m: m != last_good)
     errors = []
 
-    for model in order:
+    for model in order[:3]:   # at most 3 models, so a bad moment can't hang for minutes
         for attempt in range(retries_per_model):
+            if on_status:
+                on_status(f"Asking {model}…" if attempt == 0 else f"{model} is busy, retrying…")
             try:
-                resp = client.models.generate_content(model=model, contents=contents, config=config)
-                if resp.text:
+                text = _run_with_tools(client, model, list(base_contents), config, use_tools, on_status)
+                if text:
                     st.session_state["last_good_model"] = model
-                    return resp.text, model
+                    return text, model
                 break
             except Exception as e:
                 msg = str(e)
@@ -223,7 +482,7 @@ def ask_gemini(contents, system_instruction=None, retries_per_model=2):
                     st.session_state["ai_errors"] = errors
                     return None, None   # bad key: no point trying other models
                 if any(code in msg for code in TEMPORARY_ERRORS):
-                    time.sleep(2 ** (attempt + 1) + random.uniform(0, 1))
+                    time.sleep(2 + random.uniform(0, 1))
                 else:
                     break
     st.session_state["ai_errors"] = errors
@@ -278,32 +537,39 @@ Full text:
 """
 
 
-@st.cache_data(ttl=86400, show_spinner=False)
-def build_knowledge(announcements_key: str, _announcements) -> str:
-    parts = []
-    for i, a in enumerate(_announcements):
-        block = (f"[{i}] {a['title']}\nDate: {a['date_text']} | Type: {a['action_type']} | "
-                 f"Crypto relevance: {a['crypto_relevance']}\nLink: {a['link']}\nSummary: {a['description']}")
-        if i < TOP_N_FOR_CHAT:
-            full = get_article_text(a["link"], max_chars=6000)
-            if full:
-                block += f"\nFull text (excerpt): {full}"
-        parts.append(block)
-    return "\n\n".join(parts)
+def build_knowledge(_announcements) -> str:
+    """A short index of the latest SEC press releases (titles + summaries)."""
+    return "\n".join(
+        f"- {a['title']} ({a['date_text']}, {a['action_type']}) {a['link']}\n  {a['description']}"
+        for a in _announcements
+    )
 
 
 def chat_system_prompt(knowledge: str) -> str:
-    return f"""You are RegIntel AI, a friendly assistant that explains recent SEC activity
-to people interested in crypto and fintech. Your data is the SEC press releases below.
+    today = datetime.now().strftime("%B %d, %Y")
+    return f"""You are RegIntel AI, a research assistant on U.S. financial regulation and
+legislation for people interested in crypto and fintech. Today is {today}; the current
+Congress is the {current_congress()}th.
 
-Rules:
-- Answer ONLY from the releases below. If the answer isn't there, say it isn't in the current SEC feed.
-- Cite the releases you use by title and include their link as a markdown link.
-- Be clear whether something is proposed, final, or an allegation (charges are allegations, not findings).
-- Keep answers concise and explain jargon simply when helpful.
-- This is research help, not legal advice; say so when giving anything that sounds like compliance guidance.
+You have live research tools. Use them; don't answer from memory about current events:
+- search_sec_press_releases: the SEC's latest announcements (enforcement, proposals, statements).
+- search_federal_register: official SEC/CFTC proposed and final rules of any date, with comment deadlines.
+- search_congress_bills: bills in Congress (legislation). Follow up with get_bill_status for
+  the latest action, sponsor and official summary of the most relevant 1–3 bills.
 
-SEC RELEASES:
+How to answer:
+- For anything about rules, deadlines, legislation, or events, call the relevant tool(s) first.
+  If a search finds nothing, try once more with different or broader keywords.
+- Every specific fact (a rule, bill, date, deadline, status, dollar amount) must come from a tool
+  result, cited with a markdown link to its source. Never invent bills, rules, numbers, or dates.
+- You MAY explain general concepts (e.g. what a broker-dealer or a comment period is) from general
+  knowledge, labeled as background.
+- Be precise about status: proposed vs. final rules; a bill that was introduced or passed one chamber
+  is NOT law; charges are allegations, not findings. Mention open comment deadlines vs. today's date.
+- If the tools truly don't cover a question, say what you checked and suggest where to look.
+- Be concise. Use short sections or bullets. End compliance-style answers with: "Not legal advice."
+
+Latest SEC press releases (index):
 {knowledge}
 """
 
@@ -337,15 +603,18 @@ with st.sidebar:
     st.caption("SEC regulatory intelligence for crypto & fintech")
     st.markdown(
         "Tracks the latest **SEC press releases**, ranks them by relevance to crypto "
-        "and fintech firms, and answers questions grounded **only** in the official releases."
+        "and fintech firms, and answers questions using **live official sources**."
     )
     st.divider()
     st.markdown(f"**Data refreshed:** {refreshed_at}")
     st.markdown(f"**Releases loaded:** {len(announcements)}")
     st.markdown(f"**AI status:** {'🟢 Connected' if ai_ready else '🔴 Not configured'}")
+    st.markdown("**Sources the bot searches:**\n"
+                "- SEC press releases\n"
+                "- Federal Register (SEC & CFTC rules)\n"
+                "- Congress.gov (bills)")
     if st.button("🔄 Refresh SEC data", width="stretch"):
         load_announcements.clear()
-        build_knowledge.clear()
         st.rerun()
     st.divider()
     st.caption(f"⚠️ {DISCLAIMER}")
@@ -355,7 +624,7 @@ with st.sidebar:
 # Header + metrics
 # --------------------------------------------------------------------------
 st.title("RegIntel AI")
-st.markdown("##### What is the SEC doing, and why should crypto & fintech companies care?")
+st.markdown("##### What are the SEC and Congress doing, and why should crypto & fintech companies care?")
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("SEC releases tracked", len(announcements))
@@ -377,9 +646,9 @@ with tab_chat:
 
         suggestions = [
             "What has the SEC done recently that a crypto company should pay attention to?",
-            "Which of these are proposed rules, and do any mention comment deadlines?",
-            "Explain the most important crypto release like I'm new to finance.",
-            "Summarize the recent enforcement actions in 3 bullets.",
+            "What crypto bills are in Congress right now, and where do they stand?",
+            "Are there any open SEC comment periods on crypto rules?",
+            "Summarize the SEC's recent enforcement actions in 3 bullets.",
         ]
 
         if not st.session_state.messages:
@@ -403,15 +672,21 @@ with tab_chat:
                 st.markdown(md_safe(question))
 
             with st.chat_message("assistant", avatar="📈"):
-                with st.spinner("Reading the SEC releases…"):
-                    key = "|".join(a["link"] for a in announcements)
-                    knowledge = build_knowledge(key, announcements)
+                with st.status("Thinking…", expanded=False) as status:
+                    knowledge = build_knowledge(announcements)
                     history = [
                         {"role": "user" if m["role"] == "user" else "model",
                          "parts": [{"text": m["content"]}]}
                         for m in st.session_state.messages
                     ]
-                    answer, model = ask_gemini(history, system_instruction=chat_system_prompt(knowledge))
+                    answer, model = ask_gemini(
+                        history,
+                        system_instruction=chat_system_prompt(knowledge),
+                        on_status=lambda msg: status.update(label=msg),
+                        use_tools=True,
+                    )
+                    status.update(label="Done" if answer else "Couldn't get an answer",
+                                  state="complete" if answer else "error")
                 if answer:
                     st.markdown(md_safe(answer))
                     st.session_state.messages.append({"role": "assistant", "content": answer})
@@ -424,7 +699,8 @@ with tab_chat:
                 st.session_state.messages = []
                 st.rerun()
 
-        st.caption(f"Answers are grounded in the {len(announcements)} SEC releases loaded. {DISCLAIMER}")
+        st.caption("Answers come from live searches of SEC press releases, the Federal Register, "
+                   f"and Congress.gov, with links to every source. {DISCLAIMER}")
 
 # --------------------------------------------------------------------------
 # Dashboard tab
