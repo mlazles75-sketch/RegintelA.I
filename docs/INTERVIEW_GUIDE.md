@@ -1,0 +1,110 @@
+# RegIntel AI: Interview Guide
+
+Plain-English explanations of every part of the project, plus likely questions with good answers.
+
+---
+
+## The 30-second pitch
+
+> "RegIntel AI is a research assistant for crypto and fintech regulation. You ask a question, and the AI searches five official government sources live: SEC press releases, the Federal Register, Congress.gov, bill text on GovInfo, and SEC EDGAR filings. It answers with a link for every fact. Because AI models sometimes invent sources, I added a citation checker that deletes any link the searches didn't actually return. And I measure it with a 25-question test set, including trick questions about things that don't exist."
+
+---
+
+## 1. Secrets and the SEC contact email
+
+**What it is:** API keys (passwords that let the app use Gemini and the government APIs) live in a private settings file, never in the public code. Every request to the SEC carries a real contact email, because the SEC's fair-access rules require it.
+
+**Q: Why not put the API key directly in the code?**
+> The repo is public. Anyone could copy the key and run up charges on it. Even if I deleted it later, it would stay in the Git history. So keys go in `secrets.toml`, which `.gitignore` keeps out of GitHub. The repo includes a template with fake values so others know what to fill in.
+
+**Q: Why does your app send an email address to the SEC?**
+> The SEC requires automated tools to identify themselves in the "User-Agent" header and to stay under about 10 requests per second. It's the data-use agreement for the source. Finance firms care a lot about following data-licensing rules.
+
+---
+
+## 2. The citation checker (`regintel/citations.py`)
+
+**What it is:** After the AI writes its answer, the code collects every URL the search tools actually returned. Then it scans the answer for links. A link on that list stays. A link that isn't gets removed, and a note tells the reader how many were removed.
+
+**Q: Why not just tell the AI "don't make up links" in the prompt?**
+> I do, but a prompt is a request, not a guarantee. Models still produce plausible-looking URLs sometimes. The checker enforces the rule in code, so a fake link can never reach the user. It's the same idea as a four-eyes control in finance: you don't rely on one party behaving.
+
+**Q: What are its limits?**
+> It proves a link is real and came from the search. It doesn't prove the sentence next to the link accurately describes the source. The next step would be checking each claim against the source's text.
+
+**Q: How do you match links that are written slightly differently?**
+> I "normalize" them first: ignore `http` vs `https`, `www.`, a trailing slash, and `#anchors`. Otherwise a real link could get removed over a cosmetic difference.
+
+---
+
+## 3. The 25-question evaluation (`evals/`)
+
+**What it is:** A fixed list of 25 questions in six categories. A script asks the real AI each one and grades it automatically: Did it use the right source? Did it cite a link? Did it say "proposed" vs "final"? On trap questions (a fake bill, a rule that doesn't exist), did it admit it couldn't find anything?
+
+**Q: How do you know your chatbot is accurate?**
+> I measure it. The scores in the README come from a 25-question test set. It checks source selection, citations, and honesty on trick questions. When I change the prompt, I rerun it to see whether things got better or worse, instead of guessing.
+
+**Q: Why include questions about things that don't exist?**
+> The most dangerous failure for a compliance tool is confidently inventing a rule or bill. Trap questions test whether it says "I couldn't find that" instead of making something up.
+
+**Q: Why don't you grade the exact answer text?**
+> The data is live: new releases and bills appear every day, so a "correct answer" written today would be wrong next month. I grade behavior that should always hold: the right source, real citations, correct legal-status language.
+
+---
+
+## 4. EDGAR company filings (`regintel/sources/edgar.py`)
+
+**What it is:** EDGAR is the SEC's database of every filing companies make: annual reports (10-K), quarterly reports (10-Q), major-event reports (8-K), IPO filings (S-1). Full-text search finds filings containing certain words, e.g. which companies mention "stablecoin."
+
+**Q: Why add company filings?**
+> Regulation tells you what the rules are. Filings tell you how companies are actually affected: what they disclose about crypto holdings, custody risk, or stablecoin plans. An analyst needs both views.
+
+**Q: What's the difference between a 10-K and an 8-K?**
+> A 10-K is the audited annual report: business, risks, financials. An 8-K is filed within four business days of a major event, like an acquisition, an executive leaving, or a material agreement. For the daily digest I watch 8-Ks because they're the timely ones.
+
+**Q: A filing mentions "bitcoin." Does that mean the company holds bitcoin?**
+> No. It's a word match. The company might list bitcoin as a risk factor or a competitor. That's why the tool says matches mean the words appear, and the AI should read and cite the filing before claiming more.
+
+---
+
+## 5. The daily email digest (`regintel/digest.py`)
+
+**What it is:** Every weekday morning, GitHub runs a script on its own computers (GitHub Actions). The script checks what's new since yesterday: crypto-relevant SEC press releases, SEC/CFTC rules in the Federal Register, and company 8-Ks mentioning digital assets. Then it emails you the list with links.
+
+**Q: Why doesn't the digest use AI?**
+> On purpose. A morning alert should be fast, cheap, and impossible to hallucinate. Every line comes straight from an official source with its link. AI is for answering questions, where it adds value.
+
+**Q: Where does it run?**
+> On GitHub Actions, a free scheduler built into GitHub. It runs on a "cron" schedule (weekdays at 7:17 am Eastern). Email passwords are stored as encrypted GitHub secrets, not in the code.
+
+**Q: What happens if a government site is down?**
+> The digest says "Couldn't check this source" for that section instead of saying "Nothing new." A silent failure would be misleading: you'd think nothing happened.
+
+---
+
+## 6. Splitting app.py into modules and adding tests
+
+**What it is:** `app.py` used to be one 785-line file. Now it's just the screen layout. The logic is in the `regintel/` folder, one file per job (each data source, the AI agent, the citation checker). The `tests/` folder holds 28 automated tests that run on every change.
+
+**Q: Why split the file?**
+> Three reasons. You can find things: Congress logic is in `congress.py`. You can reuse things: the digest and the evaluation use the same data code as the app without loading the website. And you can test things: small pieces with clear inputs and outputs are easy to check.
+
+**Q: What do your tests check, and how do they work without internet?**
+> They check the logic I control: relevance scoring, the citation checker removing fake links, grouping bill versions, building EDGAR links, digest filtering, and the eval grader. They use saved sample data instead of calling live APIs, so they're fast and don't break when a government site is slow. GitHub runs them automatically on every push. The green "Tests" badge in the README shows they pass.
+
+**Q: What would you improve next?**
+> More regulators (OCC, Federal Reserve, Treasury). Checking each claim against the text of its cited source, not just the link. And running the evaluation automatically every week to catch regressions.
+
+---
+
+## Key terms
+
+| Term | Plain meaning |
+|---|---|
+| API | A way for one program to ask another for data (here: government databases) |
+| Function / tool calling | The AI decides which search to run; my code runs it and hands back the results |
+| Hallucination | The AI stating something false with confidence, like a made-up link |
+| Proposed vs. final rule | A proposal is open for public comment and isn't binding; a final rule is |
+| Comment period | The window when the public can send feedback on a proposed rule |
+| Cron | A schedule format for "run this every weekday at 7:17" |
+| Unit test | A small automatic check that one piece of code gives the expected output |

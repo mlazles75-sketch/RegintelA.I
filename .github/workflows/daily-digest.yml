@@ -1,0 +1,21 @@
+# Emails a digest of new crypto-relevant SEC, Federal Register and EDGAR activity every weekday morning.
+name: Daily digest
+on:
+  schedule:
+    - cron: "17 12 * * 1-5"   # 12:17 UTC = 7:17 am Eastern (8:17 in summer), Monday–Friday
+  workflow_dispatch:          # adds a "Run workflow" button so you can send one right now
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python digest.py --days 1
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+          DIGEST_GMAIL_ADDRESS: ${{ secrets.DIGEST_GMAIL_ADDRESS }}
+          DIGEST_GMAIL_APP_PASSWORD: ${{ secrets.DIGEST_GMAIL_APP_PASSWORD }}
+          DIGEST_TO: ${{ secrets.DIGEST_TO }}
