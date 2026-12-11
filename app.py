@@ -4,7 +4,8 @@ Author: Matthew Lazo
 
 Pulls the latest SEC press releases, ranks them by relevance to crypto and
 fintech companies, writes AI regulatory reports, and lets users chat with an
-assistant that answers only from the official SEC releases.
+assistant that searches SEC press releases, the Federal Register and
+Congress.gov live and cites every source.
 """
 
 import random
@@ -33,8 +34,10 @@ def secret(name, default=None):
 
 
 SEC_FEED_URL = "https://www.sec.gov/news/pressreleases.rss"
-CONTACT_EMAIL = secret("SEC_CONTACT_EMAIL", "regintel-ai@example.com")
-HEADERS = {"User-Agent": f"RegIntelAI student research project {CONTACT_EMAIL}"}
+# The SEC's fair-access policy requires a real contact email in the User-Agent
+# of every automated request. It lives in secrets, so it isn't hard-coded here.
+CONTACT_EMAIL = (secret("SEC_CONTACT_EMAIL") or "").strip()
+HEADERS = {"User-Agent": f"RegIntelAI student research project {CONTACT_EMAIL or '(no contact set)'}"}
 
 PREFERRED_MODELS = [
     "gemini-3.8-flash",
@@ -609,6 +612,9 @@ with st.sidebar:
     st.markdown(f"**Data refreshed:** {refreshed_at}")
     st.markdown(f"**Releases loaded:** {len(announcements)}")
     st.markdown(f"**AI status:** {'🟢 Connected' if ai_ready else '🔴 Not configured'}")
+    if not CONTACT_EMAIL:
+        st.warning("SEC_CONTACT_EMAIL isn't set in secrets. The SEC asks automated tools "
+                   "to identify themselves with a real email and may block requests without one.")
     st.markdown("**Sources the bot searches:**\n"
                 "- SEC press releases\n"
                 "- Federal Register (SEC & CFTC rules)\n"

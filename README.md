@@ -1,6 +1,8 @@
 # 📈 RegIntel AI: SEC Regulatory Intelligence for Crypto & Fintech
 
-**Live demo:** _https://regintel-ai-v1.streamlit.app/_
+[![Open the live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://regintel-ai-v1.streamlit.app/)
+
+**Live demo:** [regintel-ai-v1.streamlit.app](https://regintel-ai-v1.streamlit.app/)
 
 RegIntel AI is an AI research assistant for U.S. financial regulation and legislation affecting crypto and fintech. Ask it anything, and it **searches official government sources live** (SEC press releases, the Federal Register, and Congress.gov) and answers with a source link for every fact.
 
@@ -19,6 +21,17 @@ Compliance and policy teams at crypto and fintech firms have to track two moving
 | 💬 **Ask the bot** | Ask anything ("What crypto bills are in Congress and where do they stand?", "Any open SEC comment periods on crypto?"). The AI decides which official sources to search, looks them up live, and cites every one. |
 | 📊 **Dashboard** | Every recent SEC press release, scored and ranked for crypto/fintech relevance, filterable by action type. |
 | 📄 **Regulatory reports** | Pick a release and get a structured briefing (summary, type of action, relevance, deadlines, open legal questions) written from the **full** release text. |
+
+## Screenshots
+
+**Ask the bot:** a live answer with a source link for every fact
+![Chat answer with cited sources](docs/screenshots/chat.png)
+
+**Dashboard:** SEC releases ranked by crypto/fintech relevance, with the reason each one ranked
+![Relevance dashboard](docs/screenshots/dashboard.png)
+
+**Regulatory report:** a structured briefing written from the full SEC release
+![Regulatory report](docs/screenshots/report.png)
 
 ## How it works
 
@@ -58,10 +71,13 @@ cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # then add your key
 streamlit run app.py
 ```
 
-Keys (all free):
+Settings (the keys are free). The template [`.streamlit/secrets.toml.example`](.streamlit/secrets.toml.example) lists them all:
 - `GEMINI_API_KEY`: [Google AI Studio](https://aistudio.google.com/apikey)
 - `DATA_GOV_API_KEY`: [api.data.gov](https://api.data.gov/signup/), used for bill search and status (falls back to the low-limit `DEMO_KEY` if omitted)
+- `SEC_CONTACT_EMAIL`: a real email address. The SEC's [fair-access policy](https://www.sec.gov/os/accessing-edgar-data) requires automated tools to identify themselves.
 - The Federal Register API needs no key.
+
+`secrets.toml` is in `.gitignore`, so real keys are never committed. On Streamlit Community Cloud, paste the same lines into **App → Settings → Secrets**.
 
 ## Limitations & next steps
 
