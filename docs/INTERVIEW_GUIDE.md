@@ -108,3 +108,15 @@ Plain-English explanations of every part of the project, plus likely questions w
 | Comment period | The window when the public can send feedback on a proposed rule |
 | Cron | A schedule format for "run this every weekday at 7:17" |
 | Unit test | A small automatic check that one piece of code gives the expected output |
+
+---
+
+## 7. The design (`regintel/ui.py`, `.streamlit/config.toml`)
+
+**What it is:** The app is laid out like a research report, not a chat window. Each answer shows the question as a heading, a line saying how many official searches ran and how many verified sources were cited, the answer in a framed panel, color-coded source cards (SEC, Federal Register, Congress, EDGAR), and a "search trail" listing every search the AI ran.
+
+**Q: Why not just use a normal chat layout?**
+> My users are analysts and compliance teams. They care less about the conversation and more about where every claim came from. So the sources and the audit trail are the most visible things on the page. It also makes clear this isn't a general chatbot: it only answers from official records.
+
+**Q: What's the "search trail" for?**
+> Auditability. A reviewer can see exactly which databases were searched and with what keywords. That's how you'd check the work of a junior analyst too.

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 import streamlit as st
 
-from regintel.citations import check_citations, collect_urls
+from regintel.citations import check_citations, collect_urls, normalize
 from regintel.config import PREFERRED_MODELS, secret
 from regintel.tools import TOOL_LABELS, TOOLS
 
@@ -24,6 +24,40 @@ class Answer:
     tool_calls: list = field(default_factory=list)    # [(tool_name, args), ...]
     sources: set = field(default_factory=set)         # every URL the tools returned
     removed_links: list = field(default_factory=list)  # links the citation check removed
+    source_info: dict = field(default_factory=dict)   # url -> {"title", "kind", "date"} for display
+
+
+SOURCE_KIND = {
+    "search_sec_press_releases": "SEC",
+    "search_federal_register": "Federal Register",
+    "search_congress_bills": "Congress",
+    "get_bill_status": "Congress",
+    "search_edgar_filings": "EDGAR",
+}
+
+
+def describe_sources(tool_name: str, result: dict) -> dict:
+    """Title, source type and date for each link a tool returned (used for the source cards)."""
+    if not isinstance(result, dict):
+        return {}
+    items = result.get("results") if isinstance(result.get("results"), list) else [result]
+    info = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        for key in ("link", "filing_index"):
+            url = item.get(key)
+            if not url:
+                continue
+            title = item.get("title") or item.get("company") or item.get("bill") or url
+            if tool_name == "search_edgar_filings":
+                title = f"{item.get('company', '')} · {item.get('form', '')}".strip(" ·")
+            elif item.get("bill") and item.get("title"):
+                title = f"{item['bill']}: {item['title']}"
+            date = item.get("date") or item.get("published") or item.get("filed") or item.get("introduced") or ""
+            info[normalize(url)] = {"title": title, "kind": SOURCE_KIND.get(tool_name, "Source"),
+                                    "date": str(date), "url": url}
+    return info
 
 
 def get_gemini():
@@ -72,6 +106,7 @@ def _run_with_tools(client, model, contents, config, use_tools, on_status, answe
             except Exception as e:
                 result = {"error": str(e)[:300]}
             answer.sources |= collect_urls(result)
+            answer.source_info.update(describe_sources(call.name, result))
             parts.append(types.Part.from_function_response(name=call.name, response={"result": result}))
         contents.append(types.Content(role="user", parts=parts))
     # Too many lookups: ask for a final answer with what it has
@@ -105,7 +140,7 @@ def ask_gemini(contents, system_instruction=None, retries_per_model=2, on_status
         for attempt in range(retries_per_model):
             if on_status:
                 on_status(f"Asking {model}…" if attempt == 0 else f"{model} is busy, retrying…")
-            answer.tool_calls, answer.sources = [], set()
+            answer.tool_calls, answer.sources, answer.source_info = [], set(), {}
             try:
                 text = _run_with_tools(client, model, list(base_contents), config, use_tools, on_status, answer)
                 if text:
