@@ -6,7 +6,7 @@ Plain-English explanations of every part of the project, plus likely questions w
 
 ## The 30-second pitch
 
-> "RegIntel AI is a research assistant for crypto and fintech regulation. You ask a question, and the AI searches five official government sources live: SEC press releases, the Federal Register, Congress.gov, bill text on GovInfo, and SEC EDGAR filings. It answers with a link for every fact. Because AI models sometimes invent sources, I added a citation checker that deletes any link the searches didn't actually return. And I measure it with a 25-question test set, including trick questions about things that don't exist."
+> "RegIntel AI is an early-warning system for banks and deal teams. It pulls new rules from 12 federal agencies, SEC deal filings like merger registrations and activist stakes, and bills in Congress, all live from official sources. Then it routes each one to the desk it affects, like M&A, DCM or sanctions, and puts every upcoming deadline on a timeline. There's also an AI research assistant that answers questions from those same sources, and a citation checker that deletes any link the searches didn't actually return. I measure it with a 25-question test set, including trick questions about things that don't exist."
 
 ---
 
@@ -144,3 +144,40 @@ Plain-English explanations of every part of the project, plus likely questions w
 
 **Q: Why are the weekly bars shades of one blue instead of different colors?**
 > Because Direct, Indirect and Background are an order, not separate categories. Darker means more directly about crypto, so you read the order from the color. I also checked the shades with a color-accessibility tool, so they stay distinguishable for colorblind readers.
+
+_Note: sections 7 and 9 describe the earlier light design. Section 10 describes the current version._
+
+---
+
+## 10. The "think bigger" upgrade: signal radar for Wall Street
+
+**What it is:** The app went from a crypto research bot to a tool a bank could use.
+- **Logo and intro.** A radar-scope logo that I designed as an SVG (a vector image, so it stays crisp at any size). When the app opens, the logo animates in, the radar sweeps, and a blip lights up, then it fades into the app.
+- **More sources.** Rules now come from 12 agencies, not just the SEC and CFTC: the Fed, OCC, FDIC, Treasury, FTC, DOJ Antitrust, CFPB, OFAC (sanctions), BIS (export controls) and USTR (trade). EDGAR's live feed adds deal filings as they are filed.
+- **Desks.** Every signal is routed to the teams it affects: M&A, Activism, ECM, DCM, Banking & capital, Sanctions & trade, Crypto & fintech, Markets & enforcement.
+- **Signal graph.** An Obsidian-style network. Big dots are desks, outlined dots are agencies, small dots are individual signals. Hovering shows what's connected.
+- **Horizon.** A timeline of upcoming comment deadlines and effective dates, so a team sees what's coming before it hits.
+- **New AI tools.** The assistant can now pull recent deal filings by type and look up any company's recent filings by ticker.
+
+**Key filing forms (know these):**
+| Form | What it means | Desk |
+|---|---|---|
+| S-4 | Registering shares for a merger | M&A |
+| DEFM14A / PREM14A | Merger proxy: shareholders vote on a deal | M&A |
+| SC TO-T | Someone launched a tender offer for a company | M&A |
+| SC 14D9 | The target's response to a tender offer | M&A |
+| SC 13D | Investor owns 5%+ and may push for change | Activism |
+| S-1 / F-1 | IPO registration (U.S. / foreign company) | ECM |
+| 424B5 | Prospectus for a shelf offering, often bonds | DCM |
+
+**Q: How does it decide which desk a signal belongs to?**
+> Three layers, all explainable. Filings are routed by form type, because an S-4 is always merger-related. Rules are routed by keywords in the title, like "capital" or "sanctions". If nothing matches, the agency decides: an OFAC rule goes to Sanctions & trade. I chose rules over an AI classifier so that every routing decision can be explained and tested.
+
+**Q: Why would a bank care about a regulatory feed?**
+> Regulation moves deals. The FTC changing its merger filing form adds weeks to every deal timeline. A new bank capital rule changes how much banks can lend or how they issue debt. A new sanctions rule can block a cross-border acquisition. Coverage bankers want to call clients about these before competitors do, and risk teams want to see deadlines before they hit.
+
+**Q: How does the graph work?**
+> It's a force-directed layout, the same idea Obsidian uses. Every connection acts like a spring and every dot pushes the others away. I run that simulation a few hundred times with NumPy until it settles, so related signals cluster around their desks. The result is drawn as an SVG with a bit of JavaScript for hovering.
+
+**Q: What's the difference between a comment deadline and an effective date?**
+> When an agency proposes a rule, the public has a window to comment, and that's when firms can still shape it. The effective date is when a final rule starts to apply, so firms must comply by then. The horizon shows both, so a team sees where it can still influence a rule and where it just has to be ready.
