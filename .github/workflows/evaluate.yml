@@ -1,0 +1,28 @@
+# Runs the 25-question test set against the real AI and writes the score into the README.
+name: Run evaluation
+on:
+  workflow_dispatch:   # run it by hand from the Actions tab
+permissions:
+  contents: write      # lets the workflow save the updated README and results
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m evals.run_evals --update-readme
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DATA_GOV_API_KEY: ${{ secrets.DATA_GOV_API_KEY }}
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+      - name: Save results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md evals/results.md
+          git commit -m "Update evaluation results" || echo "No changes"
+          git push

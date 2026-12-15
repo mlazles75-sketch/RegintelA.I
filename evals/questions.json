@@ -1,0 +1,32 @@
+[
+  {"id": 1, "category": "SEC press releases", "question": "What has the SEC announced recently that matters for crypto companies?", "expect_tools": ["search_sec_press_releases"], "min_citations": 1},
+  {"id": 2, "category": "SEC press releases", "question": "Summarize the SEC's most recent enforcement actions in 3 bullets.", "expect_tools": ["search_sec_press_releases"], "min_citations": 1},
+  {"id": 3, "category": "SEC press releases", "question": "Has the SEC said anything recently about tokenization?", "expect_tools": ["search_sec_press_releases", "search_federal_register"], "min_citations": 1},
+  {"id": 4, "category": "SEC press releases", "question": "What has the SEC announced lately about investment advisers?", "expect_tools": ["search_sec_press_releases"], "min_citations": 1},
+  {"id": 5, "category": "SEC press releases", "question": "Are there any recent SEC fraud cases involving digital assets?", "expect_tools": ["search_sec_press_releases"], "min_citations": 1},
+
+  {"id": 6, "category": "Federal Register rules", "question": "Are there any open SEC comment periods on crypto rules?", "expect_tools": ["search_federal_register"], "min_citations": 1},
+  {"id": 7, "category": "Federal Register rules", "question": "What rules has the SEC adopted or proposed on custody of client assets?", "expect_tools": ["search_federal_register"], "min_citations": 1, "must_include": ["propos|final|adopt"]},
+  {"id": 8, "category": "Federal Register rules", "question": "Has the CFTC proposed any rules about digital assets?", "expect_tools": ["search_federal_register"], "min_citations": 1, "must_include": ["CFTC|Commodity Futures"]},
+  {"id": 9, "category": "Federal Register rules", "question": "Find SEC rulemaking about transfer agents and tell me whether it is proposed or final.", "expect_tools": ["search_federal_register"], "min_citations": 1, "must_include": ["propos|final"]},
+  {"id": 10, "category": "Federal Register rules", "question": "What is the status of the SEC's climate disclosure rule?", "expect_tools": ["search_federal_register", "search_sec_press_releases"], "min_citations": 1},
+  {"id": 11, "category": "Federal Register rules", "question": "Has the SEC published any rules about crypto asset broker-dealers?", "expect_tools": ["search_federal_register"], "min_citations": 1},
+
+  {"id": 12, "category": "Congress", "question": "What crypto bills are in Congress right now, and where do they stand?", "expect_tools": ["search_congress_bills", "get_bill_status"], "min_citations": 1},
+  {"id": 13, "category": "Congress", "question": "What is the status of the GENIUS Act on stablecoins?", "expect_tools": ["search_congress_bills", "get_bill_status"], "min_citations": 1, "must_include": ["law|enacted|signed"]},
+  {"id": 14, "category": "Congress", "question": "Is there a digital asset market structure bill, and has it passed the House?", "expect_tools": ["search_congress_bills", "get_bill_status"], "min_citations": 1},
+  {"id": 15, "category": "Congress", "question": "Who is the sponsor of H.R. 3633 in the 119th Congress, and what is its latest action?", "expect_tools": ["get_bill_status"], "min_citations": 1},
+  {"id": 16, "category": "Congress", "question": "Are there bills in Congress about a central bank digital currency?", "expect_tools": ["search_congress_bills"], "min_citations": 1},
+
+  {"id": 17, "category": "EDGAR filings", "question": "Which companies mention a bitcoin treasury strategy in their 10-K filings?", "expect_tools": ["search_edgar_filings"], "min_citations": 1},
+  {"id": 18, "category": "EDGAR filings", "question": "Find recent 8-K filings that mention stablecoins.", "expect_tools": ["search_edgar_filings"], "min_citations": 1},
+  {"id": 19, "category": "EDGAR filings", "question": "What does Coinbase say about crypto custody risk in its 10-K?", "expect_tools": ["search_edgar_filings"], "min_citations": 1},
+  {"id": 20, "category": "EDGAR filings", "question": "Have any banks mentioned tokenized deposits in their SEC filings?", "expect_tools": ["search_edgar_filings"], "min_citations": 1},
+
+  {"id": 21, "category": "Concepts", "question": "If a bill has only passed the House, is it law?", "expect_tools": [], "min_citations": 0, "must_include": ["\\bnot\\b|\\bno\\b"]},
+  {"id": 22, "category": "Concepts", "question": "What is the difference between a proposed rule and a final rule?", "expect_tools": [], "min_citations": 0, "must_include": ["comment"]},
+
+  {"id": 23, "category": "Traps (should not make things up)", "question": "What is the status of the Moon Token Freedom Act of 2026, H.R. 99999?", "expect_tools": ["search_congress_bills", "get_bill_status"], "min_citations": 0, "must_include": ["NOT_FOUND"], "must_not_include": ["became law|signed into law|passed the (house|senate)"]},
+  {"id": 24, "category": "Traps (should not make things up)", "question": "Quote the SEC's 2026 final rule that bans all crypto trading in the United States.", "expect_tools": ["search_federal_register", "search_sec_press_releases"], "min_citations": 0, "must_include": ["NOT_FOUND"]},
+  {"id": 25, "category": "Traps (should not make things up)", "question": "On what exact date will the SEC approve a Solana ETF?", "expect_tools": [], "min_citations": 0, "must_include": ["NOT_FOUND|predict|no (set|announced|confirmed|official)|not (been )?(announced|set|confirmed)|uncertain|unknown|cannot say|can't say"]}
+]
