@@ -33,3 +33,20 @@ def test_summary_counts():
             {"passed": False, "checks": {"right_tool": False}, "removed_links": 2}]
     s = summarize(rows)
     assert s["passed"] == (1, 2) and s["right_tool"] == (1, 2) and s["removed_links_total"] == 2
+
+
+def test_comparison_table(monkeypatch):
+    from evals import run_evals
+    monkeypatch.setattr(run_evals, "link_status", lambda url: "dead" if "fake" in url else "live")
+    regintel = "Real [rule](https://www.federalregister.gov/d/1)."
+    plain = "See [rule](https://www.sec.gov/fake-rule)."
+    base = {"category": "Federal Register rules", "min_citations": 1, "question": "q", "id": 1,
+            "checks": {"cited_sources": True}, "passed": True, "removed_links": 0, "tools_called": [],
+            "model": "m", "errors": [], "answer": regintel, **run_evals.check_links(regintel)}
+    base["baseline"] = {"passed": True, "checks": {"cited_sources": True}, "answer": plain, "errors": [],
+                        **run_evals.check_links(plain)}
+    c = run_evals.comparison([base])
+    assert c["plain"]["dead_answers"] == (1, 1)
+    assert c["regintel"]["dead_answers"] == (0, 1)
+    table = "\n".join(run_evals.comparison_lines([base]))
+    assert "| Answers containing a broken or made-up link | 1/1 (100%) | 0/1 (0%) |" in table

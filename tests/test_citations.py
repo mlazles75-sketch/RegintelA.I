@@ -44,3 +44,9 @@ def test_mixed_answer():
 def test_no_links_no_note():
     cleaned, removed = check_citations("A proposed rule is not final.", set())
     assert cleaned == "A proposed rule is not final." and removed == []
+
+
+def test_cited_urls_in_order_without_repeats():
+    from regintel.citations import cited_urls
+    answer = f"[a]({REAL}) then [b](https://www.federalregister.gov/d/1) and [a again]({REAL}/)"
+    assert cited_urls(answer) == [REAL, "https://www.federalregister.gov/d/1"]

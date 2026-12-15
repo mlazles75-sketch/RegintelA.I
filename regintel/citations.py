@@ -73,3 +73,15 @@ def check_citations(answer: str, allowed_urls) -> tuple[str, list[str]]:
 def count_links(answer: str) -> int:
     """How many markdown links an answer contains."""
     return sum(1 for m in _LINK.finditer(answer or "") if m.group(2))
+
+
+def cited_urls(answer: str) -> list[str]:
+    """The URLs an answer links to, in order of first appearance, without repeats."""
+    seen, out = set(), []
+    for m in _LINK.finditer(answer or ""):
+        url = (m.group(2) or m.group(3) or "").rstrip(_TRAILING)
+        key = normalize(url)
+        if url and key not in seen:
+            seen.add(key)
+            out.append(url)
+    return out
