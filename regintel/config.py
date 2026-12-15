@@ -30,9 +30,8 @@ DATA_GOV_KEY = secret("DATA_GOV_API_KEY", "DEMO_KEY")
 PREFERRED_MODELS = [
     "gemini-3.8-flash",
     "gemini-3.5-flash",
-    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
     "gemini-flash-latest",
-    "gemini-2.5-flash-lite",
 ]
 
 DISCLAIMER = "For research and informational purposes only. Not legal advice."

@@ -51,8 +51,32 @@ def pct(pair):
     return f"{n}/{d} ({round(100 * n / d)}%)" if d else "n/a"
 
 
-def run(limit: int | None, pause: float, baseline: bool = True) -> tuple[list[dict], dict]:
+RAW = ROOT / "evals" / "raw_results.json"
+QUOTA_ERRORS = ("429", "RESOURCE_EXHAUSTED")
+
+
+def out_of_quota(errors) -> bool:
+    return bool(errors) and all(any(q in e for q in QUOTA_ERRORS) or "404" in e or "DEADLINE" in e for e in errors)
+
+
+def ask_with_patience(question, **kwargs):
+    """Ask once; if the free API limit is hit, wait a minute and try once more."""
+    result = ask_gemini(question, **kwargs)
+    if not result.text and out_of_quota(result.errors):
+        time.sleep(65)
+        result = ask_gemini(question, **kwargs)
+    return result
+
+
+def run(limit: int | None, pause: float, baseline: bool = True, fresh: bool = False) -> tuple[list[dict], dict, int]:
+    """Ask every question that doesn't have a finished answer yet.
+
+    Progress is saved after each question in evals/raw_results.json, so if the free
+    Gemini quota runs out partway, the next run continues where this one stopped.
+    Returns (finished_rows, summary, total_questions).
+    """
     cases = json.loads((ROOT / "evals" / "questions.json").read_text())[:limit]
+    saved = {} if fresh or not RAW.exists() else {r["id"]: r for r in json.loads(RAW.read_text())}
     try:
         announcements, _ = load_announcements()
     except Exception:
@@ -60,24 +84,33 @@ def run(limit: int | None, pause: float, baseline: bool = True) -> tuple[list[di
     system = chat_system_prompt(build_knowledge(announcements))
     trusted = {a["link"] for a in announcements}
 
-    rows = []
     for case in cases:
-        result = ask_gemini(case["question"], system_instruction=system, use_tools=True, trusted_urls=trusted)
+        if case["id"] in saved:
+            continue
+        result = ask_with_patience(case["question"], system_instruction=system, use_tools=True, trusted_urls=trusted)
+        if not result.text:
+            print(f"[STOP] Q{case['id']}: no answer ({'; '.join(e[:80] for e in result.errors)})")
+            break   # almost always the daily quota: stop here and continue next run
         tools = [name for name, _ in result.tool_calls]
         g = grade(case, result.text, tools, result.removed_links)
         row = {**case, **g, "tools_called": tools, "model": result.model,
-               "errors": result.errors, "answer": result.text or "", **check_links(result.text or "")}
+               "errors": result.errors, "answer": result.text, **check_links(result.text)}
         if baseline:
             time.sleep(pause)
-            plain = ask_gemini(case["question"], system_instruction=BASELINE_PROMPT)
+            plain = ask_with_patience(case["question"], system_instruction=BASELINE_PROMPT)
+            if not plain.text:
+                print(f"[STOP] Q{case['id']} (plain AI): no answer")
+                break
             # Same checks, except "used the right search tool" (plain AI has no tools).
             pg = grade({**case, "expect_tools": []}, plain.text, [], [])
-            row["baseline"] = {**pg, "answer": plain.text or "", "errors": plain.errors,
-                               **check_links(plain.text or "")}
-        rows.append(row)
+            row["baseline"] = {**pg, "answer": plain.text, "errors": plain.errors, **check_links(plain.text)}
+        saved[case["id"]] = row
+        RAW.write_text(json.dumps([saved[k] for k in sorted(saved)], indent=1))
         print(f"[{'PASS' if g['passed'] else 'FAIL'}] Q{case['id']}: {case['question']}  tools={tools}")
         time.sleep(pause)   # stay under the free Gemini rate limit
-    return rows, summarize(rows)
+
+    rows = [saved[c["id"]] for c in cases if c["id"] in saved]
+    return rows, summarize(rows), len(cases)
 
 
 def comparison(rows) -> dict | None:
@@ -98,11 +131,15 @@ def comparison(rows) -> dict | None:
     return {"plain": side(lambda r: r["baseline"]), "regintel": side(lambda r: r)}
 
 
-def results_markdown(rows, summary) -> str:
+def results_markdown(rows, summary, total: int | None = None) -> str:
     when = datetime.now().strftime("%B %d, %Y")
     models = sorted({r["model"] for r in rows if r["model"]})
+    total = total or len(rows)
+    progress = (f"{len(rows)} of {total} questions answered so far. The free Gemini plan has a daily limit, "
+                "so the test continues where it stopped each time it runs. Scores below cover the answered "
+                "questions only." if len(rows) < total else f"all {total} questions")
     lines = [
-        f"_Last run: {when} · model: {', '.join(models) or 'n/a'} · {len(rows)} questions_",
+        f"_Last run: {when} · model: {', '.join(models) or 'n/a'} · {progress}_",
         "",
         "| Metric | Result |",
         "|---|---|",
@@ -147,8 +184,8 @@ def comparison_lines(rows) -> list[str]:
     ]
 
 
-def write_report(rows, summary, update_readme: bool):
-    table = results_markdown(rows, summary)
+def write_report(rows, summary, update_readme: bool, total: int | None = None):
+    table = results_markdown(rows, summary, total)
     detail = ["# Evaluation results", "", table, "", "## Every question", ""]
     for r in rows:
         failed = [k for k, ok in r["checks"].items() if not ok]
@@ -181,10 +218,11 @@ def main():
     p.add_argument("--pause", type=float, default=6.0, help="Seconds between questions.")
     p.add_argument("--update-readme", action="store_true")
     p.add_argument("--no-baseline", action="store_true", help="Skip the plain-AI comparison.")
+    p.add_argument("--fresh", action="store_true", help="Forget saved answers and start over.")
     args = p.parse_args()
-    rows, summary = run(args.limit, args.pause, baseline=not args.no_baseline)
-    write_report(rows, summary, args.update_readme)
-    print("\n" + results_markdown(rows, summary))
+    rows, summary, total = run(args.limit, args.pause, baseline=not args.no_baseline, fresh=args.fresh)
+    write_report(rows, summary, args.update_readme, total)
+    print("\n" + results_markdown(rows, summary, total))
 
 
 if __name__ == "__main__":
