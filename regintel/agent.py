@@ -33,6 +33,8 @@ SOURCE_KIND = {
     "search_congress_bills": "Congress",
     "get_bill_status": "Congress",
     "search_edgar_filings": "EDGAR",
+    "search_recent_deal_filings": "EDGAR",
+    "get_company_filings": "EDGAR",
 }
 
 
@@ -50,8 +52,10 @@ def describe_sources(tool_name: str, result: dict) -> dict:
             if not url:
                 continue
             title = item.get("title") or item.get("company") or item.get("bill") or url
-            if tool_name == "search_edgar_filings":
+            if tool_name in ("search_edgar_filings", "search_recent_deal_filings"):
                 title = f"{item.get('company', '')} · {item.get('form', '')}".strip(" ·")
+            elif tool_name == "get_company_filings":
+                title = f"{result.get('company', '')} · {item.get('form', '')} · {item.get('description', '')}".strip(" ·")
             elif item.get("bill") and item.get("title"):
                 title = f"{item['bill']}: {item['title']}"
             date = item.get("date") or item.get("published") or item.get("filed") or item.get("introduced") or ""

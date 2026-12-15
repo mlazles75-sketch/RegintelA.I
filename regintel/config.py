@@ -34,7 +34,7 @@ PREFERRED_MODELS = [
     "gemini-flash-latest",
 ]
 
-DISCLAIMER = "For research and informational purposes only. Not legal advice."
+DISCLAIMER = "For research and informational purposes only. Not legal or investment advice."
 
 
 def md_safe(text: str) -> str:

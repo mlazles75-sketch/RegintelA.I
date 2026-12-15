@@ -28,3 +28,14 @@ def test_charts_build():
     assert action_type_chart(ITEMS).to_dict()
     assert relevance_timeline_chart(ITEMS).to_dict()
     assert relevance_timeline_chart([]).to_dict()
+
+
+def test_dark_charts_build():
+    from datetime import date
+    from regintel.charts import desk_activity_chart, horizon_chart
+    from regintel.signals import DESK_COLORS, DESKS
+    ev = [{"date": date(2027, 1, 30), "event": "Comment deadline", "title": "x", "desk": "DCM",
+           "agency": "FED", "days_away": 45, "link": ""}]
+    assert horizon_chart(ev, DESKS, DESK_COLORS).to_dict()
+    assert horizon_chart([], DESKS, DESK_COLORS).to_dict()
+    assert desk_activity_chart(dict.fromkeys(DESKS, 1), DESK_COLORS).to_dict()

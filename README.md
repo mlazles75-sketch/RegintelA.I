@@ -1,11 +1,13 @@
-# 📈 RegIntel AI: SEC Regulatory Intelligence for Crypto & Fintech
+<p align="center"><img src="assets/logo.svg" alt="RegIntel AI" width="360"></p>
+
+<p align="center"><b>Regulatory &amp; deal intelligence: see it coming from a mile away.</b></p>
 
 [![Open the live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://regintel-ai-v1.streamlit.app/)
 [![Tests](https://github.com/mlazles75-sketch/RegintelA.I/actions/workflows/tests.yml/badge.svg)](https://github.com/mlazles75-sketch/RegintelA.I/actions/workflows/tests.yml)
 
 **Live demo:** [regintel-ai-v1.streamlit.app](https://regintel-ai-v1.streamlit.app/)
 
-RegIntel AI is an AI research assistant for U.S. financial regulation and legislation affecting crypto and fintech. Ask it anything, and it **searches official government sources live** (SEC press releases, the Federal Register, Congress.gov and SEC EDGAR company filings) and answers with a source link for every fact. A **citation checker** removes any link that didn't come from those searches.
+RegIntel AI is an early-warning system for investment banks, deal teams and risk desks. It pulls **new rules, enforcement, deal filings and bills live from official sources** (12 federal agencies via the Federal Register, SEC press releases, SEC EDGAR and Congress), tags each one to the **desk it hits** (M&A, Activism, ECM, DCM, Banking & capital, Sanctions & trade, Crypto & fintech, Markets & enforcement), and puts every upcoming deadline on a forward **horizon**. An AI research assistant answers questions from those same sources, and a **citation checker** removes any link that didn't come from the searches.
 
 > Built by **Matthew Lazo**, Political Science, Villanova University
 
@@ -13,61 +15,61 @@ RegIntel AI is an AI research assistant for U.S. financial regulation and legisl
 
 ## Why I built it
 
-Compliance and policy teams at crypto and fintech firms have to track two moving targets: **regulators** (SEC and CFTC proposals, final rules, enforcement) and **Congress** (market-structure and stablecoin bills). The information is spread across several government sites, long, and technical. RegIntel AI is a first-pass research tool. It finds what's relevant, explains it in plain English, and always links back to the primary source.
+A merger can stall because the FTC changes its premerger form. A bond deal can be repriced by a new bank capital rule. A sanctions update can kill a cross-border acquisition. These signals show up first in government sites and SEC filings, and they are scattered, long and technical. RegIntel AI pulls them into one view, routes each one to the team it affects, and shows what's coming next and when.
 
 ## What it does
 
 | Feature | Description |
 |---|---|
-| 💬 **Ask the bot** | Ask anything ("What crypto bills are in Congress and where do they stand?", "Which companies mention stablecoins in their 10-Ks?"). The AI decides which official sources to search, looks them up live, and cites every one. |
-| ✅ **Citation checker** | Every link in an answer is checked against the links the searches actually returned. Anything else is removed, and the reader is told. |
-| 🏢 **Company filings** | Full-text search of SEC EDGAR (10-K, 10-Q, 8-K, S-1…) for what companies themselves disclose. |
-| 📊 **Release monitor** | Charts of what the SEC is doing and how much of it touches crypto, plus every recent SEC press release scored and ranked for crypto/fintech relevance. |
-| 📄 **Regulatory reports** | Pick a release and get a structured briefing (summary, type of action, relevance, deadlines, open legal questions) written from the **full** release text. |
-| 📬 **Daily email digest** | Every weekday morning, an email listing new crypto-relevant SEC releases, SEC/CFTC rules and company 8-Ks, each with its official link. |
+| 🛰️ **Signal radar** | Live tiles per desk, plus a feed of every new rule, release and deal filing (S-4 mergers, tender offers, 13D activist stakes, IPO registrations, bond takedowns), each tagged to the desks it affects. |
+| 🕸️ **Signal graph** | An Obsidian-style network: every signal linked to its desks and agencies. Hover to trace connections, click to open the source. |
+| 📅 **Horizon** | Upcoming comment deadlines and effective dates for the next six months, by desk. |
+| 💬 **Research assistant** | Ask anything ("What are the FTC and DOJ doing on merger review?", "What has JPMorgan filed lately?"). The AI decides which official sources to search, looks them up live, and cites every one. |
+| ✅ **Citation checker** | Every link in an answer is checked against the links the searches actually returned. Anything else is removed. |
+| 📄 **Briefings** | A structured briefing on any release (what happened, which desks should care, deadlines, open questions), written from the full text. |
+| 📬 **Daily email digest** | A weekday email of new releases, rules and filings, each with its official link. |
 
 ## Screenshots
 
-**Ask the bot:** a live answer with a source link for every fact
-![Chat answer with cited sources](docs/screenshots/chat.png)
+_Screenshots use sample data; the live app pulls real data._
 
-**Dashboard:** SEC releases ranked by crypto/fintech relevance, with the reason each one ranked
-![Relevance dashboard](docs/screenshots/dashboard.png)
+**Intro:** the logo animation on open
+![Intro animation](docs/screenshots/intro.png)
 
-**Regulatory report:** a structured briefing written from the full SEC release
-![Regulatory report](docs/screenshots/report.png)
+**Home:** desk tiles and the live status bar
+![Home](docs/screenshots/home.png)
+
+**Signal graph and horizon:** what's connected, and what's coming
+![Signal graph and horizon](docs/screenshots/radar.png)
+
+**Research assistant:** a sourced answer with verified citations
+![Research assistant](docs/screenshots/chat.png)
 
 ## How it works
 
 ```
-                                Your question
-                                      │
-                                      ▼
-                        Gemini (with function calling)
-                   decides which official sources to search
-   ┌───────────────┬───────────────┬───────────────┬───────────────┐
-   ▼               ▼               ▼               ▼               ▼
- SEC press     Federal          GovInfo bill    Congress.gov    SEC EDGAR
- releases      Register API:    search          API: status,    full-text
- (RSS) + full  SEC & CFTC       by keyword      sponsor, CRS    search of
- text          rules, deadlines                 summary         filings
-   └───────────────┴───────────────┴───────┬───────┴───────────────┘
-                                           ▼
-                                Draft answer with links
-                                           ▼
-                Citation checker: keep only links the tools returned
-                                           ▼
-                                      Final answer
+   Federal Register (12 agencies)   SEC press   SEC EDGAR live feed   Congress.gov
+   SEC · CFTC · Fed · OCC · FDIC    releases    + full-text search    + GovInfo
+   Treasury · FTC · DOJ · CFPB
+   OFAC · BIS · USTR
+          └──────────────┬──────────────┴──────────────┬──────────────┘
+                         ▼                              ▼
+            Signal engine (signals.py)        AI research assistant (agent.py)
+            tag each item to desks,           Gemini picks which sources to
+            pull dates for the horizon        search, answers with links
+                         ▼                              ▼
+       Radar · graph · horizon · feed     Citation checker: keep only links
+                                          the searches returned
 ```
 
 **Design choices**
-- **Tool-calling agent, grounded answers.** The model doesn't answer from memory about current events. It calls live search tools, and every specific fact (rule, bill, filing, date, deadline, status) must come from a tool result and be cited. General background concepts are labeled as such.
-- **Citations are verified in code, not just requested in the prompt.** Models sometimes invent plausible-looking URLs. After the model answers, the app collects every URL the tools returned and strips any link that isn't one of them.
+- **Desk routing is explainable.** Each signal is tagged by its filing form (an S-4 means M&A, a 424B5 means DCM) or by keywords and the issuing agency, so you can always see why something was routed where it was.
+- **Grounded answers.** The model doesn't answer from memory about current events. It calls live search tools, and every specific fact must come from a tool result and be cited.
+- **Citations are verified in code.** Models sometimes invent plausible-looking URLs. The app collects every URL the tools returned and strips any link that isn't one of them.
 - **Measured, not assumed.** A 25-question test set (below) checks source selection, citations, and whether the bot admits when something doesn't exist.
-- **Precise about legal status.** It separates *proposed* from *final* rules, *introduced or passed one chamber* from *law*, and *charges* (allegations) from findings, and it flags open comment deadlines against today's date.
-- **Transparent scoring.** The dashboard ranks SEC releases with explainable keyword weights and shows *why* each one ranked.
-- **Reliability.** Requests time out instead of hanging, overloaded models are retried and then swapped for backups, API responses are cached, and a rule-based brief is the fallback if AI is down.
-- **Respectful data use.** Requests identify the app with a real contact email, as the SEC's fair-access policy requires, and stay within each source's limits.
+- **Precise about legal status.** It separates *proposed* from *final* rules, bills from law, and charges from findings.
+- **Reliability.** Requests time out instead of hanging, overloaded models are retried and swapped for backups, and data is cached.
+- **Respectful data use.** Requests identify the app with a real contact email, as the SEC's fair-access policy requires.
 
 ## Evaluation
 
@@ -89,15 +91,21 @@ _In progress. The first run hit the free Gemini plan's daily limit partway throu
 ```
 app.py                      Streamlit user interface only
 digest.py                   Runs the daily email digest
+assets/                     Logo (SVG)
 regintel/
   config.py                 Settings and secrets
-  http.py                   Shared web helpers (JSON APIs, page text)
+  http.py                   Shared web helpers
   scoring.py                Keyword labels and relevance scores
+  signals.py                Signal engine: desk routing and the horizon
+  graph.py                  Signal graph (force layout + interactive SVG)
+  charts.py                 Horizon and desk-activity charts
+  ui.py                     Design: intro, top bar, tiles, feed
   sources/
     sec_press.py            SEC press releases (RSS)
-    federal_register.py     SEC & CFTC rules
+    federal_register.py     Rules from 12 agencies
     congress.py             Bills: search and status
-    edgar.py                EDGAR company filings
+    edgar.py                EDGAR full-text search
+    edgar_live.py           Live deal filings and company filing history
   tools.py                  The list of tools the AI may call
   agent.py                  Gemini: tool calling, retries, backup models
   citations.py              The citation checker
@@ -110,7 +118,7 @@ tests/                      Automated tests (run on every push)
 
 ## Tech stack
 
-Python · Streamlit · Google Gemini API (`google-genai`, function calling) · Federal Register API · GovInfo API · Congress.gov API · SEC EDGAR full-text search · BeautifulSoup · pandas · pytest · GitHub Actions
+Python · Streamlit · Google Gemini API (`google-genai`, function calling) · Federal Register API · SEC EDGAR (live feed, submissions API, full-text search) · Congress.gov API · GovInfo API · NumPy (graph layout) · Altair · pandas · pytest · GitHub Actions
 
 ## Run it locally
 
@@ -124,7 +132,7 @@ Settings (the keys are free). The template [`.streamlit/secrets.toml.example`](.
 - `GEMINI_API_KEY`: [Google AI Studio](https://aistudio.google.com/apikey)
 - `DATA_GOV_API_KEY`: [api.data.gov](https://api.data.gov/signup/), used for bill search and status (falls back to the low-limit `DEMO_KEY` if omitted)
 - `SEC_CONTACT_EMAIL`: a real email address. The SEC's [fair-access policy](https://www.sec.gov/os/accessing-edgar-data) requires automated tools to identify themselves.
-- The Federal Register and EDGAR search need no key.
+- The Federal Register and EDGAR need no key.
 
 `secrets.toml` is in `.gitignore`, so real keys are never committed. On Streamlit Community Cloud, paste the same lines into **App → Settings → Secrets**.
 
@@ -134,11 +142,11 @@ Settings (the keys are free). The template [`.streamlit/secrets.toml.example`](.
 
 ## Limitations & next steps
 
-- Covers SEC press releases (latest ~25), SEC & CFTC rules in the Federal Register, bills in Congress, and EDGAR filings. It doesn't cover court decisions or state law yet.
-- Dashboard types and scores are keyword-based screening and should be confirmed against the source.
+- Desk routing uses filing forms, keywords and agencies. It is a screening tool, and each signal should be confirmed against its source.
 - The citation checker verifies that a link is real and came from the search, not that the sentence next to it is fully accurate.
-- **Next:** more regulators (OCC, Federal Reserve, Treasury), and checking each claim against the text of its cited source.
+- Doesn't cover court decisions, state law or non-U.S. regulators yet.
+- **Next:** price reaction to signals (event studies), alerts per desk, and checking each claim against its cited text.
 
 ---
 
-⚠️ *For research and informational purposes only. Not legal advice.*
+⚠️ *For research and informational purposes only. Not legal or investment advice.*

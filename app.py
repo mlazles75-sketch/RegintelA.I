@@ -1,29 +1,39 @@
 """
-RegIntel AI — SEC Regulatory Intelligence for Crypto & Fintech
+RegIntel AI — Regulatory & deal intelligence for financial institutions
 Author: Matthew Lazo
 
 The Streamlit user interface. All the logic (data sources, AI agent, citation
-checker) lives in the `regintel/` package so it can be tested and reused.
+checker, signal radar) lives in the `regintel/` package so it can be tested and reused.
 """
 
 import html
+from collections import Counter
 
-import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
-st.set_page_config(page_title="RegIntel AI · Regulatory Intelligence", page_icon="📈", layout="wide")
+st.set_page_config(page_title="RegIntel AI · Regulatory & Deal Intelligence", page_icon="assets/logo-mark.svg",
+                   layout="wide", initial_sidebar_state="collapsed")
 
 from regintel.agent import ask_gemini, get_gemini  # noqa: E402
+from regintel.charts import desk_activity_chart, horizon_chart  # noqa: E402
 from regintel.citations import cited_urls, normalize  # noqa: E402
 from regintel.config import CONTACT_EMAIL, DISCLAIMER, md_safe  # noqa: E402
+from regintel.graph import graph_html  # noqa: E402
 from regintel.http import get_article_text  # noqa: E402
 from regintel.prompts import REPORT_PROMPT, build_knowledge, chat_system_prompt, rule_based_brief  # noqa: E402
+from regintel.signals import DESK_COLORS, DESKS, build_signals, desk_counts, horizon_events  # noqa: E402
 from regintel.sources.sec_press import load_announcements  # noqa: E402
 from regintel.tools import TOOL_LABELS  # noqa: E402
-from regintel.charts import action_type_chart, relevance_timeline_chart  # noqa: E402
-from regintel.ui import CSS, answer_meta_html, header_html, hero_html, source_cards_html  # noqa: E402
+from regintel.ui import (CSS, answer_meta_html, desk_tiles_html, feed_html, hero_html,  # noqa: E402
+                         source_cards_html, splash_html, topbar_html)
 
 st.markdown(CSS, unsafe_allow_html=True)
+
+# Logo intro: plays once per visit, then fades away by itself.
+if not st.session_state.get("splash_shown"):
+    st.markdown(splash_html(), unsafe_allow_html=True)
+    st.session_state.splash_shown = True
 
 
 def explain_ai_failure(errors):
@@ -45,20 +55,25 @@ def explain_ai_failure(errors):
 
 def render_answer(m: dict):
     """One question and its research brief: answer, verified source cards and search trail."""
-    st.markdown('<div class="ri-eyebrow">Research question</div>', unsafe_allow_html=True)
+    st.markdown('<div class="ri-eyebrow">// Research question</div>', unsafe_allow_html=True)
     st.markdown(f'<div class="ri-query">{html.escape(m["question"])}</div>', unsafe_allow_html=True)
     st.markdown(answer_meta_html(len(m["searches"]), len(m["sources"]), m["removed"], m["model"]),
                 unsafe_allow_html=True)
     with st.container(border=True):
         st.markdown(md_safe(m["content"]))
     if m["sources"]:
-        st.markdown('<div class="ri-eyebrow" style="margin-top:14px">Sources cited</div>', unsafe_allow_html=True)
+        st.markdown('<div class="ri-eyebrow" style="margin-top:14px">// Sources cited</div>', unsafe_allow_html=True)
         st.markdown(source_cards_html(m["sources"]), unsafe_allow_html=True)
     if m["searches"]:
         with st.expander("Search trail"):
             for s in m["searches"]:
                 st.markdown(f"- {s}")
     st.markdown("<div style='height:22px'></div>", unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=1800, show_spinner="Scanning regulators and EDGAR…")
+def load_signals(announcements):
+    return build_signals(announcements)
 
 
 # --------------------------------------------------------------------------
@@ -70,6 +85,8 @@ except Exception as e:
     st.error(f"Couldn't reach the SEC feed right now ({e}). Please refresh in a minute.")
     st.stop()
 
+signals, problems = load_signals(announcements)
+events = horizon_events(signals)
 client, models = get_gemini()
 ai_ready = client is not None
 
@@ -78,49 +95,70 @@ press_info = {normalize(a["link"]): {"title": a["title"], "kind": "SEC", "date":
               for a in announcements if a["link"]}
 
 # --------------------------------------------------------------------------
-# Sidebar
+# Sidebar (collapsed by default)
 # --------------------------------------------------------------------------
 with st.sidebar:
     st.markdown("#### About RegIntel AI")
     st.markdown(
-        "A research assistant for U.S. financial regulation affecting crypto and fintech. "
-        "Every answer is built from live searches of official sources, and every link is "
-        "verified against those searches before it is shown."
+        "Regulatory and deal intelligence for financial institutions. It watches the SEC, banking "
+        "regulators, antitrust and trade agencies, Congress and EDGAR filings, routes each signal to "
+        "the desks it affects, and answers questions with verified sources."
     )
-    st.markdown("**Sources**\n"
-                "- SEC press releases\n"
-                "- Federal Register (SEC & CFTC rules)\n"
-                "- Congress.gov (bills)\n"
-                "- SEC EDGAR (company filings)")
-    st.markdown(f"**SEC releases loaded:** {len(announcements)}  \n"
-                f"**AI:** {'Connected' if ai_ready else 'Not configured'}")
+    st.markdown(f"**AI:** {'Connected' if ai_ready else 'Not configured'}  \n**Signals loaded:** {len(signals)}")
     if not CONTACT_EMAIL:
         st.warning("SEC_CONTACT_EMAIL isn't set in secrets. The SEC asks automated tools "
                    "to identify themselves with a real email and may block requests without one.")
-    if st.button("Refresh SEC data", icon=":material/refresh:", width="stretch"):
+    if st.button("Refresh data", icon=":material/refresh:", width="stretch"):
         load_announcements.clear()
+        load_signals.clear()
         st.rerun()
     st.divider()
     st.caption(DISCLAIMER)
     st.caption("Built by **Matthew Lazo** · Villanova University")
 
 # --------------------------------------------------------------------------
-# Header + metrics
+# Header
 # --------------------------------------------------------------------------
-# A big intro on first visit; a compact header once a conversation has started.
-if st.session_state.get("messages"):
-    st.markdown(header_html(refreshed_at, ai_ready), unsafe_allow_html=True)
-else:
-    st.markdown(hero_html(refreshed_at, len(announcements)), unsafe_allow_html=True)
+st.markdown(topbar_html(refreshed_at, ai_ready, len(signals)), unsafe_allow_html=True)
+if not st.session_state.get("messages"):
+    st.markdown(hero_html(), unsafe_allow_html=True)
 
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("SEC releases tracked", len(announcements))
-c2.metric("Direct crypto relevance", sum(a["crypto_relevance"] == "Direct" for a in announcements))
-c3.metric("Proposed / final rules", sum(a["action_type"] in ("Proposed rule", "Final rule / adopted") for a in announcements))
-c4.metric("Enforcement actions", sum(a["action_type"] == "Enforcement" for a in announcements))
+tab_radar, tab_chat, tab_report = st.tabs(["Signal radar", "Research assistant", "Briefings"],
+                                         key="main_tab", on_change="rerun")
 
-st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
-tab_chat, tab_dash, tab_report = st.tabs(["Research assistant", "Release monitor", "Briefings"])
+# --------------------------------------------------------------------------
+# Signal radar
+# --------------------------------------------------------------------------
+with tab_radar:
+    counts = desk_counts(signals)
+    st.markdown(desk_tiles_html(counts, DESK_COLORS, Counter(e["desk"] for e in events)), unsafe_allow_html=True)
+
+    st.markdown('<div class="ri-h">Signal graph</div><div class="ri-hsub">Every new rule, release and deal filing, '
+                'linked to the desks and agencies it touches. Hover to trace connections.</div>',
+                unsafe_allow_html=True)
+    components.html(graph_html(signals), height=560)
+
+    left, right = st.columns([7, 4], gap="large")
+    with left:
+        st.markdown('<div class="ri-h">Horizon</div><div class="ri-hsub">Upcoming comment deadlines (●) and '
+                    'start dates (◆) over the next six months</div>', unsafe_allow_html=True)
+        if events:
+            st.altair_chart(horizon_chart(events, DESKS, DESK_COLORS), use_container_width=True)
+        else:
+            st.info("No dated deadlines in the next six months among current signals.")
+    with right:
+        st.markdown('<div class="ri-h">Desk activity</div><div class="ri-hsub">New signals per desk</div>',
+                    unsafe_allow_html=True)
+        st.altair_chart(desk_activity_chart(counts, DESK_COLORS), use_container_width=True)
+
+    st.markdown('<div class="ri-h" style="margin-top:8px">Signal feed</div>', unsafe_allow_html=True)
+    chosen = st.pills("Filter by desk", DESKS, selection_mode="multi", default=None, label_visibility="collapsed")
+    feed = [s for s in signals if not chosen or set(chosen) & set(s["desks"])]
+    st.markdown(feed_html(feed, DESK_COLORS), unsafe_allow_html=True)
+    if problems:
+        st.caption("Some sources couldn't be reached just now: " + "; ".join(p[:80] for p in problems[:3]))
+    st.markdown(f'<div class="ri-footnote">Desk tags are keyword-based screening; always confirm against the '
+                f'source. {DISCLAIMER}</div>', unsafe_allow_html=True)
 
 # --------------------------------------------------------------------------
 # Research assistant
@@ -133,14 +171,16 @@ with tab_chat:
             st.session_state.messages = []
 
         suggestions = [
-            ("SEC activity", "What has the SEC done recently that a crypto company should pay attention to?"),
-            ("Legislation", "What crypto bills are in Congress right now, and where do they stand?"),
-            ("Rulemaking", "Are there any open SEC comment periods on crypto rules?"),
-            ("Company filings", "Which companies mention stablecoins in recent 10-K filings?"),
+            ("M&A · Antitrust", "What are the FTC and DOJ doing on merger review that could slow down deals?"),
+            ("Bank capital", "What Fed, OCC or FDIC capital and liquidity rules are open for comment right now?"),
+            ("Deal flow", "What merger, tender offer and activist 13D filings came in on EDGAR this week?"),
+            ("Sanctions & trade", "What new sanctions, export controls or tariffs could affect cross-border deals?"),
+            ("Company watch", "What has JPMorgan (JPM) filed with the SEC recently, and is anything material?"),
+            ("Crypto & fintech", "Where do stablecoin and crypto market-structure rules stand right now?"),
         ]
 
         if not st.session_state.messages:
-            st.markdown('<div class="ri-eyebrow" style="margin-top:8px">Start with a question</div>',
+            st.markdown('<div class="ri-eyebrow" style="margin-top:8px">// Start with a question</div>',
                         unsafe_allow_html=True)
             cols = st.columns(2)
             for i, (label, q) in enumerate(suggestions):
@@ -151,7 +191,7 @@ with tab_chat:
         for m in st.session_state.messages:
             render_answer(m)
 
-        typed = st.chat_input("Ask about SEC rules, bills in Congress, or company filings…")
+        typed = st.chat_input("Ask about rules, deals, filings, sanctions or legislation…")
         question = typed or st.session_state.pop("pending_question", None)
 
         if question:
@@ -175,7 +215,7 @@ with tab_chat:
                 info = {**press_info, **result.source_info}
                 sources = [info.get(normalize(u)) or {"title": u, "kind": "Source", "date": "", "url": u}
                            for u in cited_urls(result.text)]
-                searches = [f"{TOOL_LABELS.get(name, name)}: “{args.get('query') or args.get('bill_number') or ''}”"
+                searches = [f"{TOOL_LABELS.get(name, name)}: “{args.get('query') or args.get('ticker') or args.get('deal_type') or args.get('bill_number') or ''}”"
                             for name, args in result.tool_calls]
                 st.session_state.messages.append({
                     "question": question, "content": result.text, "sources": sources,
@@ -189,73 +229,19 @@ with tab_chat:
                 st.session_state.messages = []
                 st.rerun()
 
-    st.markdown('<div class="ri-footnote">Answers are built from live searches of SEC press releases, '
-                'the Federal Register, Congress.gov and SEC EDGAR. Links that did not come from those '
-                f'searches are removed automatically. {DISCLAIMER}</div>', unsafe_allow_html=True)
-
-# --------------------------------------------------------------------------
-# Release monitor
-# --------------------------------------------------------------------------
-with tab_dash:
-    g1, g2 = st.columns([5, 6], gap="large")
-    with g1:
-        st.markdown('<div class="ri-chart-title">What the SEC is doing</div>'
-                    '<div class="ri-chart-sub">Recent press releases by type of action</div>', unsafe_allow_html=True)
-        st.altair_chart(action_type_chart(announcements), use_container_width=True)
-    with g2:
-        st.markdown('<div class="ri-chart-title">How much of it touches crypto</div>'
-                    '<div class="ri-chart-sub">Releases per week, by crypto relevance</div>', unsafe_allow_html=True)
-        st.altair_chart(relevance_timeline_chart(announcements), use_container_width=True)
-
-    st.markdown("**All releases**, ranked by a relevance score for crypto & fintech firms. "
-                "Higher scores mean more crypto keywords and stronger regulatory actions.")
-
-    f1, f2 = st.columns(2)
-    all_types = sorted({a["action_type"] for a in announcements})
-    type_filter = f1.multiselect("Type of action", all_types, default=all_types)
-    rel_filter = f2.multiselect("Crypto relevance", ["Direct", "Indirect", "Background"],
-                                default=["Direct", "Indirect", "Background"])
-
-    df = pd.DataFrame([{
-        "Score": a["score"],
-        "Date": a["date"].date() if a["date"] else None,
-        "Announcement": a["title"],
-        "Type": a["action_type"],
-        "Crypto relevance": a["crypto_relevance"],
-        "Why it ranked": ", ".join(a["keywords"]) or "—",
-        "Source": a["link"],
-    } for a in announcements if a["action_type"] in type_filter and a["crypto_relevance"] in rel_filter])
-
-    if df.empty:
-        st.info("No releases match those filters.")
-    else:
-        st.dataframe(
-            df,
-            hide_index=True,
-            width="stretch",
-            height=min(38 * (len(df) + 1), 700),
-            column_config={
-                "Score": st.column_config.ProgressColumn(
-                    "Score", min_value=0, max_value=max(int(df["Score"].max()), 1), format="%d"),
-                "Date": st.column_config.DateColumn("Date", format="MMM D, YYYY"),
-                "Announcement": st.column_config.TextColumn("Announcement", width="large"),
-                "Source": st.column_config.LinkColumn("Source", display_text="SEC release ↗"),
-            },
-        )
-    st.caption("Types and scores are keyword-based screening. Always confirm against the SEC source.")
+    st.markdown('<div class="ri-footnote">Answers are built from live searches of the SEC, Federal Register '
+                '(banking, antitrust, sanctions and trade agencies), Congress.gov and SEC EDGAR. Links that did '
+                f'not come from those searches are removed automatically. {DISCLAIMER}</div>', unsafe_allow_html=True)
 
 # --------------------------------------------------------------------------
 # Briefings
 # --------------------------------------------------------------------------
 with tab_report:
-    st.markdown("Pick a release. The AI reads the **full SEC release** and writes a structured "
-                "briefing for a crypto/fintech compliance team.")
+    st.markdown("Pick an SEC release. The AI reads the **full release** and writes a structured briefing for "
+                "coverage, deal and risk teams.")
 
-    idx = st.selectbox(
-        "SEC release",
-        range(len(announcements)),
-        format_func=lambda i: f"[{announcements[i]['score']}] {announcements[i]['title']}",
-    )
+    idx = st.selectbox("SEC release", range(len(announcements)),
+                       format_func=lambda i: f"{announcements[i]['date_text']} · {announcements[i]['title']}")
     a = announcements[idx]
 
     if "reports" not in st.session_state:
@@ -272,7 +258,7 @@ with tab_report:
     if a["link"] in st.session_state.reports:
         result = st.session_state.reports[a["link"]]
         with st.container(border=True):
-            st.markdown('<div class="ri-eyebrow">Regulatory briefing</div>', unsafe_allow_html=True)
+            st.markdown('<div class="ri-eyebrow">// Regulatory briefing</div>', unsafe_allow_html=True)
             st.markdown(f"## {md_safe(a['title'])}")
             st.markdown(f"**{a['date_text']}** · {a['action_type']} · [Official SEC source]({a['link']})")
             st.divider()
