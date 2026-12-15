@@ -50,3 +50,30 @@ def test_comparison_table(monkeypatch):
     assert c["regintel"]["dead_answers"] == (0, 1)
     table = "\n".join(run_evals.comparison_lines([base]))
     assert "| Answers containing a broken or made-up link | 1/1 (100%) | 0/1 (0%) |" in table
+
+
+def test_run_stops_at_quota_and_resumes(monkeypatch, tmp_path):
+    from evals import run_evals
+    from regintel.agent import Answer
+    monkeypatch.setattr(run_evals, "RAW", tmp_path / "raw.json")
+    monkeypatch.setattr(run_evals, "load_announcements", lambda: ([], ""))
+    monkeypatch.setattr(run_evals, "link_status", lambda url: "live")
+    monkeypatch.setattr(run_evals.time, "sleep", lambda s: None)
+    budget = {"calls": 4}   # enough for 2 questions (RegIntel + plain AI each)
+
+    def fake_ask(q, **kwargs):
+        if budget["calls"] <= 0:
+            return Answer(errors=["gemini: 429 RESOURCE_EXHAUSTED"])
+        budget["calls"] -= 1
+        a = Answer(text="I couldn't find that. [src](https://www.sec.gov/x)", model="m")
+        a.tool_calls = [("search_sec_press_releases", {})]
+        return a
+    monkeypatch.setattr(run_evals, "ask_gemini", fake_ask)
+
+    rows, _, total = run_evals.run(None, 0)
+    assert total == 25 and len(rows) == 2          # stopped at the quota, kept what it had
+    assert "2 of 25 questions answered so far" in run_evals.results_markdown(rows, run_evals.summarize(rows), total)
+
+    budget["calls"] = 100                            # next day: quota is back
+    rows, _, _ = run_evals.run(None, 0)
+    assert len(rows) == 25                           # resumed and finished

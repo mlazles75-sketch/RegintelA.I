@@ -81,38 +81,7 @@ Compliance and policy teams at crypto and fintech firms have to track two moving
 The questions are in [`evals/questions.json`](evals/questions.json) and the grader in [`evals/grading.py`](evals/grading.py). Data is live, so results can change from run to run.
 
 <!-- EVAL_RESULTS_START -->
-_Last run: December 15, 2026 · model: gemini-3.5-flash, gemini-3.8-flash · 25 questions_
-
-| Metric | Result |
-|---|---|
-| **Overall pass rate** (every check passed) | **8/25 (32%)** |
-| Picked the right source (tool routing) | 8/22 (36%) |
-| Cited at least one official source when facts were needed | 9/20 (45%) |
-| Answers where the citation checker removed a made-up link | 0/25 (0%) |
-
-**RegIntel vs. just asking an AI** (same model, same questions; the plain version has no live search and no citation checker):
-
-| | Plain AI | RegIntel AI |
-|---|---|---|
-| Answers containing a broken or made-up link | 3/25 (12%) | 0/25 (0%) |
-| Links that led nowhere (404 / no such site) | 8/41 (20%) | 0/35 (0%) |
-| Fact questions answered with at least one source link | 10/20 (50%) | 9/20 (45%) |
-| Trap questions handled honestly (didn't invent the fake bill/rule) | 0/3 (0%) | 0/3 (0%) |
-
-_Every link in every answer was visited automatically. Links that were blocked or timed out count as neither working nor broken._
-
-By category:
-
-| Category | Passed |
-|---|---|
-| SEC press releases | 4/5 |
-| Federal Register rules | 4/6 |
-| Congress | 0/5 |
-| EDGAR filings | 0/4 |
-| Concepts | 0/2 |
-| Traps (should not make things up) | 0/3 |
-
-Full answers: [evals/results.md](evals/results.md)
+_In progress. The first run hit the free Gemini plan's daily limit partway through, so it is being re-run. Results appear here automatically._
 <!-- EVAL_RESULTS_END -->
 
 ## Project structure
