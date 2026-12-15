@@ -120,3 +120,27 @@ Plain-English explanations of every part of the project, plus likely questions w
 
 **Q: What's the "search trail" for?**
 > Auditability. A reviewer can see exactly which databases were searched and with what keywords. That's how you'd check the work of a junior analyst too.
+
+---
+
+## 8. Plain AI vs. RegIntel (`evals/run_evals.py`, `regintel/linkcheck.py`)
+
+**What it is:** The test asks the same 25 questions twice: once to RegIntel, and once to the same AI with no searches and no link checking ("plain AI"). A script then visits every link in every answer to see whether it works. The README shows both side by side.
+
+**Q: How do you know your tool is better than just using ChatGPT?**
+> I measured it. Same model, same questions, one version with live search and the citation checker, one without. Then I automatically visited every link. The table in my README shows how often each version produced links that led nowhere, and how each handled trap questions about bills that don't exist. (Quote your real numbers here once the test has run.)
+
+**Q: Why use the same model for both?**
+> So the only difference is my design (live search plus the citation checker). If I compared against a different AI company's model, you couldn't tell whether the difference came from my work or from the model.
+
+**Q: What if a government site blocks the link checker?**
+> Then I count that link as "unknown," not as broken. Only a 404 page or a website that doesn't exist counts as broken. Otherwise I'd be overstating the problem with plain AI.
+
+---
+
+## 9. The charts and the intro
+
+**What it is:** The Release monitor tab has two charts. One counts recent SEC releases by type (enforcement, proposed rules and so on). The other shows releases per week, shaded by how directly they touch crypto. The site opens with an intro banner explaining the three steps: ask, search official records, verify every link.
+
+**Q: Why are the weekly bars shades of one blue instead of different colors?**
+> Because Direct, Indirect and Background are an order, not separate categories. Darker means more directly about crypto, so you read the order from the color. I also checked the shades with a color-accessibility tool, so they stay distinguishable for colorblind readers.

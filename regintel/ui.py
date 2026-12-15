@@ -64,6 +64,35 @@ CSS = """
 .stButton button[kind="secondary"] [data-testid="stMarkdownContainer"] {white-space:normal; overflow:visible;}
 .stButton button[kind="secondary"] p {text-align:left; white-space:normal; overflow:visible; text-overflow:clip;}
 
+/* Intro (shown when the page first opens) */
+@keyframes riFadeUp {from {opacity:0; transform:translateY(14px);} to {opacity:1; transform:none;}}
+.ri-hero {background:linear-gradient(135deg, #0E2240 0%, #1F3A5F 60%, #2B5283 100%); color:#FFFFFF;
+          border-radius:12px; padding:38px 40px 30px; margin-bottom:22px; position:relative; overflow:hidden;
+          animation:riFadeUp .6s ease-out both;}
+.ri-hero:after {content:""; position:absolute; right:-80px; top:-80px; width:320px; height:320px;
+                border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.10), rgba(255,255,255,0) 70%);}
+.ri-hero .ri-kicker {font-size:0.72rem; font-weight:600; letter-spacing:0.12em; text-transform:uppercase;
+                     color:#A9C3E6; animation:riFadeUp .6s ease-out .05s both;}
+.ri-hero .ri-title {font-family:'Source Serif 4', Georgia, serif; font-size:2.5rem; line-height:1.15; font-weight:700;
+             color:#FFFFFF !important; margin:10px 0 10px; padding:0; max-width:760px; animation:riFadeUp .6s ease-out .12s both;}
+.ri-hero .ri-accent {color:#9CC2F2;}
+.ri-hero p.ri-sub {color:#D5E0EE; font-size:1.02rem; max-width:720px; margin:0 0 22px;
+                   animation:riFadeUp .6s ease-out .2s both;}
+.ri-steps {display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; animation:riFadeUp .6s ease-out .3s both;}
+.ri-step {background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.16); border-radius:8px; padding:12px 14px;}
+.ri-step b {display:block; color:#FFFFFF; font-size:0.9rem; margin-bottom:3px;}
+.ri-step span {color:#C9D6E8; font-size:0.8rem; line-height:1.4;}
+.ri-step i {font-style:normal; color:#9CC2F2; font-weight:700; margin-right:6px;}
+.ri-pills {margin-top:18px; animation:riFadeUp .6s ease-out .4s both;}
+.ri-pill {display:inline-block; font-size:0.72rem; color:#E4ECF7; border:1px solid rgba(255,255,255,.25);
+          border-radius:999px; padding:3px 10px; margin:0 6px 6px 0;}
+.ri-pill .ri-dot {width:6px; height:6px;}
+@media (max-width: 800px) {.ri-steps {grid-template-columns:1fr;} .ri-hero .ri-title {font-size:1.9rem;}}
+
+/* Chart cards */
+.ri-chart-title {font-weight:600; font-size:0.95rem; color:#1B2430; margin-bottom:0;}
+.ri-chart-sub {font-size:0.78rem; color:#5B6676; margin-bottom:6px;}
+
 .ri-footnote {font-size:0.75rem; color:#7A8494; border-top:1px solid #E2E6EC; padding-top:10px;
               margin-top:24px;}
 </style>
@@ -109,3 +138,24 @@ def answer_meta_html(n_searches: int, n_sources: int, removed: int, model: str |
     if model:
         parts.append(html.escape(model))
     return f'<div class="ri-meta">{" · ".join(parts)}</div>'
+
+
+def hero_html(refreshed_at: str, n_releases: int) -> str:
+    """The intro banner shown when someone first opens the site."""
+    return f"""
+<div class="ri-hero">
+  <div class="ri-kicker">RegIntel AI · Regulatory intelligence for crypto &amp; fintech</div>
+  <div class="ri-title">What are regulators and Congress doing, and <span class="ri-accent">why does it matter for crypto?</span></div>
+  <p class="ri-sub">Ask a question in plain English. RegIntel searches official U.S. government records live
+  and answers with a verified source for every fact.</p>
+  <div class="ri-steps">
+    <div class="ri-step"><b><i>01</i>Ask</b><span>Rules, bills, enforcement or company disclosures.</span></div>
+    <div class="ri-step"><b><i>02</i>Search official records</b><span>SEC, Federal Register, Congress.gov and EDGAR, searched live.</span></div>
+    <div class="ri-step"><b><i>03</i>Verify every link</b><span>Any link that didn't come from those searches is removed.</span></div>
+  </div>
+  <div class="ri-pills">
+    <span class="ri-pill"><span class="ri-dot"></span>Live</span>
+    <span class="ri-pill">{n_releases} SEC releases tracked</span>
+    <span class="ri-pill">SEC feed updated {html.escape(refreshed_at)}</span>
+  </div>
+</div>"""

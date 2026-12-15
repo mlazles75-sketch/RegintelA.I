@@ -20,7 +20,8 @@ from regintel.http import get_article_text  # noqa: E402
 from regintel.prompts import REPORT_PROMPT, build_knowledge, chat_system_prompt, rule_based_brief  # noqa: E402
 from regintel.sources.sec_press import load_announcements  # noqa: E402
 from regintel.tools import TOOL_LABELS  # noqa: E402
-from regintel.ui import CSS, answer_meta_html, header_html, source_cards_html  # noqa: E402
+from regintel.charts import action_type_chart, relevance_timeline_chart  # noqa: E402
+from regintel.ui import CSS, answer_meta_html, header_html, hero_html, source_cards_html  # noqa: E402
 
 st.markdown(CSS, unsafe_allow_html=True)
 
@@ -106,7 +107,11 @@ with st.sidebar:
 # --------------------------------------------------------------------------
 # Header + metrics
 # --------------------------------------------------------------------------
-st.markdown(header_html(refreshed_at, ai_ready), unsafe_allow_html=True)
+# A big intro on first visit; a compact header once a conversation has started.
+if st.session_state.get("messages"):
+    st.markdown(header_html(refreshed_at, ai_ready), unsafe_allow_html=True)
+else:
+    st.markdown(hero_html(refreshed_at, len(announcements)), unsafe_allow_html=True)
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("SEC releases tracked", len(announcements))
@@ -192,7 +197,17 @@ with tab_chat:
 # Release monitor
 # --------------------------------------------------------------------------
 with tab_dash:
-    st.markdown("SEC press releases ranked by a **relevance score** for crypto & fintech firms. "
+    g1, g2 = st.columns([5, 6], gap="large")
+    with g1:
+        st.markdown('<div class="ri-chart-title">What the SEC is doing</div>'
+                    '<div class="ri-chart-sub">Recent press releases by type of action</div>', unsafe_allow_html=True)
+        st.altair_chart(action_type_chart(announcements), use_container_width=True)
+    with g2:
+        st.markdown('<div class="ri-chart-title">How much of it touches crypto</div>'
+                    '<div class="ri-chart-sub">Releases per week, by crypto relevance</div>', unsafe_allow_html=True)
+        st.altair_chart(relevance_timeline_chart(announcements), use_container_width=True)
+
+    st.markdown("**All releases**, ranked by a relevance score for crypto & fintech firms. "
                 "Higher scores mean more crypto keywords and stronger regulatory actions.")
 
     f1, f2 = st.columns(2)

@@ -22,7 +22,7 @@ Compliance and policy teams at crypto and fintech firms have to track two moving
 | 💬 **Ask the bot** | Ask anything ("What crypto bills are in Congress and where do they stand?", "Which companies mention stablecoins in their 10-Ks?"). The AI decides which official sources to search, looks them up live, and cites every one. |
 | ✅ **Citation checker** | Every link in an answer is checked against the links the searches actually returned. Anything else is removed, and the reader is told. |
 | 🏢 **Company filings** | Full-text search of SEC EDGAR (10-K, 10-Q, 8-K, S-1…) for what companies themselves disclose. |
-| 📊 **Dashboard** | Every recent SEC press release, scored and ranked for crypto/fintech relevance, filterable by action type. |
+| 📊 **Release monitor** | Charts of what the SEC is doing and how much of it touches crypto, plus every recent SEC press release scored and ranked for crypto/fintech relevance. |
 | 📄 **Regulatory reports** | Pick a release and get a structured briefing (summary, type of action, relevance, deadlines, open legal questions) written from the **full** release text. |
 | 📬 **Daily email digest** | Every weekday morning, an email listing new crypto-relevant SEC releases, SEC/CFTC rules and company 8-Ks, each with its official link. |
 
@@ -75,6 +75,8 @@ Compliance and policy teams at crypto and fintech firms have to track two moving
 - **Right source:** did it call the right search tool?
 - **Cited:** does a fact-based answer include at least one verified official link?
 - **Content checks:** e.g. says *proposed* vs *final*, says a House-only bill is *not* law, admits a fake bill doesn't exist.
+
+**Comparison with plain AI.** The same 25 questions also go to the same model with no live search and no citation checker. Every link in both sets of answers is then visited automatically, to count how many are broken or made up.
 
 The questions are in [`evals/questions.json`](evals/questions.json) and the grader in [`evals/grading.py`](evals/grading.py). Data is live, so results can change from run to run.
 
