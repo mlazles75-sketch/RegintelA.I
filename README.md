@@ -7,7 +7,7 @@
 
 **Live demo:** [regintel-ai-v1.streamlit.app](https://regintel-ai-v1.streamlit.app/)
 
-RegIntel AI is an early-warning system for investment banks, deal teams and risk desks. It pulls **new rules, enforcement, deal filings and bills live from official sources** (12 federal agencies via the Federal Register, SEC press releases, SEC EDGAR and Congress), tags each one to the **desk it hits** (M&A, Activism, ECM, DCM, Banking & capital, Sanctions & trade, Crypto & fintech, Markets & enforcement), and puts every upcoming deadline on a forward **horizon**. An AI research assistant answers questions from those same sources, and a **citation checker** removes any link that didn't come from the searches.
+RegIntel AI is an early-warning system for investment banks, deal teams and risk desks. It pulls **new rules, enforcement, deal filings and bills live from official sources** (12 federal agencies via the Federal Register, SEC press releases, SEC EDGAR and Congress), tags each one to the **desk it hits** (M&A, Activism, ECM, DCM, Banking & capital, Sanctions & trade, Crypto & fintech, Markets & enforcement, LATAM & EM), and puts every upcoming deadline on a forward **horizon**. An AI research assistant answers questions from those same sources, and a **citation checker** removes any link that didn't come from the searches.
 
 > Built by **Matthew Lazo**, Political Science, Villanova University
 
@@ -22,6 +22,7 @@ A merger can stall because the FTC changes its premerger form. A bond deal can b
 | Feature | Description |
 |---|---|
 | 🛰️ **Signal radar** | Live tiles per desk, plus a feed of every new rule, release and deal filing (S-4 mergers, tender offers, 13D activist stakes, IPO registrations, bond takedowns), each tagged to the desks it affects. |
+| 🌎 **LATAM & EM desk** | Flags anything touching Latin America or emerging markets: rules and sanctions that name a country (e.g. Venezuela), and deal filings by Latin American issuers and governments (e.g. a Mexican company's bond prospectus or a Republic of Chile offering), which also keep their normal desk. Ask the assistant "What have Latin American issuers filed this week?" |
 | 🕸️ **Signal graph** | An Obsidian-style network: every signal linked to its desks and agencies. Hover to trace connections, click to open the source. |
 | 📅 **Horizon** | Upcoming comment deadlines and effective dates for the next six months, by desk. |
 | 💬 **Research assistant** | Ask anything ("What are the FTC and DOJ doing on merger review?", "What has JPMorgan filed lately?"). The AI decides which official sources to search, looks them up live, and cites every one. |
@@ -96,6 +97,7 @@ regintel/
   config.py                 Settings and secrets
   http.py                   Shared web helpers
   scoring.py                Keyword labels and relevance scores
+  latam.py                  Spots Latin American and emerging-market signals and issuers
   signals.py                Signal engine: desk routing and the horizon
   graph.py                  Signal graph (force layout + interactive SVG)
   charts.py                 Horizon and desk-activity charts
@@ -144,7 +146,7 @@ Settings (the keys are free). The template [`.streamlit/secrets.toml.example`](.
 
 - Desk routing uses filing forms, keywords and agencies. It is a screening tool, and each signal should be confirmed against its source.
 - The citation checker verifies that a link is real and came from the search, not that the sentence next to it is fully accurate.
-- Doesn't cover court decisions, state law or non-U.S. regulators yet.
+- Doesn't cover court decisions, state law or non-U.S. regulators yet. The LATAM & EM desk reads U.S. sources only (it spots Latin American issuers filing with the SEC, not filings with local regulators such as Mexico's CNBV or Brazil's CVM).
 - **Next:** price reaction to signals (event studies), alerts per desk, and checking each claim against its cited text.
 
 ---

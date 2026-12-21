@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 import streamlit as st
 
 from regintel.config import HEADERS
+from regintel.latam import is_latam
 
 CURRENT_FEED = "https://www.sec.gov/cgi-bin/browse-edgar"
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
@@ -67,20 +68,27 @@ def latest_filings(form: str, count: int = 40) -> list[dict]:
 def search_recent_deal_filings(deal_type: str = "all") -> dict:
     """List the newest deal-related filings on SEC EDGAR (today and the last few days):
     mergers and tender offers, activist stakes (13D), IPO registrations, and shelf
-    offerings of bonds or shares.
+    offerings of bonds or shares. "LATAM & EM" keeps only filings by Latin American
+    companies and governments (e.g. Mexican, Brazilian or Chilean issuers).
 
     Args:
-        deal_type: "M&A", "Activism", "ECM" (IPOs and share offerings), "DCM" (debt offerings), or "all".
+        deal_type: "M&A", "Activism", "ECM" (IPOs and share offerings), "DCM" (debt offerings),
+            "LATAM & EM" (Latin American issuers, any deal type), or "all".
     """
-    wanted = [f for f, (desk, _) in DEAL_FORMS.items() if deal_type in ("all", "", desk)]
+    latam_only = deal_type == "LATAM & EM"
+    wanted = [f for f, (desk, _) in DEAL_FORMS.items() if latam_only or deal_type in ("all", "", desk)]
     results, errors = [], []
     for form in wanted:
         try:
             results += latest_filings(form, 20)
         except Exception as e:
             errors.append(f"{form}: {e}")
+    if latam_only:
+        results = [r for r in results if is_latam(r["company"])]
     results.sort(key=lambda r: r["filed"], reverse=True)
     out = {"source": "SEC EDGAR latest filings (sec.gov)", "results": results[:25]}
+    if latam_only and not results and not errors:
+        out["note"] = "No filings by Latin American issuers in EDGAR's latest feed right now."
     if errors and not results:
         out["error"] = "; ".join(errors)[:300]
     return out

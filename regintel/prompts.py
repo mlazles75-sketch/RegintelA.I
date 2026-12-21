@@ -17,7 +17,7 @@ Use these headers (as markdown ### headings):
 ### Summary
 ### Type of action
 ### What changed & why it matters
-### Which desks should care (M&A, ECM, DCM, banking & capital, sanctions & trade, crypto & fintech) and why
+### Which desks should care (M&A, ECM, DCM, banking & capital, sanctions & trade, crypto & fintech, LATAM & EM) and why
 ### Deadlines / effective dates
 (or "None stated")
 ### Open questions for legal review
