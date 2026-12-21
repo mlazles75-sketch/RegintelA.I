@@ -77,7 +77,7 @@ CSS = """
 @media (max-width: 820px) {.ri-steps {grid-template-columns:1fr;} .ri-title {font-size:1.8rem;}}
 
 /* ---------- Desk tiles ---------- */
-.ri-tiles {display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:4px 0 16px;}
+.ri-tiles {display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:4px 0 16px;}
 .ri-tile {background:#10151C; border:1px solid #1F2630; border-radius:10px; padding:12px 14px; position:relative; overflow:hidden;}
 .ri-tile:before {content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--c);}
 .ri-tile .k {font-size:.7rem; color:#8B949E; text-transform:uppercase; letter-spacing:.08em;}
@@ -160,7 +160,7 @@ def hero_html() -> str:
   <div class="ri-kicker">// Regulatory &amp; deal intelligence for financial institutions</div>
   <div class="ri-title">See regulatory and deal risk <span class="ri-accent">coming from a mile away.</span></div>
   <p class="ri-lede">One live view of what regulators, Congress and the market's own filings are signaling, sorted by
-  the desk it hits: M&amp;A, ECM, DCM, bank capital, sanctions and trade. Ask questions; every answer is sourced.</p>
+  the desk it hits: M&amp;A, ECM, DCM, bank capital, sanctions and trade, Latin America and emerging markets. Ask questions; every answer is sourced.</p>
   <div class="ri-steps">
     <div class="ri-step"><b><i>01</i>Detect</b><span>New rules, enforcement, deal filings and bills, pulled live from official sources.</span></div>
     <div class="ri-step"><b><i>02</i>Route</b><span>Each signal is tagged to the desks it affects, with deadlines on a forward horizon.</span></div>

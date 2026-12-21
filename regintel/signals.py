@@ -8,15 +8,16 @@ comment deadline or start date go on the horizon timeline.
 from datetime import date, datetime, timedelta
 
 from regintel.http import clean, http_json
+from regintel.latam import LATAM_WORDS, NOT_LATAM, is_latam
 from regintel.scoring import has_word
 from regintel.sources import federal_register as fr
 from regintel.sources.edgar_live import DEAL_FORMS, latest_filings
 
 # Desk order is fixed so each desk always keeps its color (checked with a palette validator).
 DESKS = ["M&A", "Activism", "ECM", "DCM", "Banking & capital", "Sanctions & trade",
-         "Crypto & fintech", "Markets & enforcement"]
+         "Crypto & fintech", "Markets & enforcement", "LATAM & EM"]
 DESK_COLORS = dict(zip(DESKS, ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b",
-                               "#0aac23", "#9887ef", "#eb6263"]))
+                               "#0aac23", "#9887ef", "#eb6263", "#22b8cf"]))
 
 DESK_KEYWORDS = {
     "M&A": ["merger", "acquisition", "acquire", "tender offer", "business combination", "takeover",
@@ -33,6 +34,7 @@ DESK_KEYWORDS = {
                           "entity list", "blocked", "embargo", "outbound investment"],
     "Crypto & fintech": ["crypto", "digital asset", "stablecoin", "token", "tokenization", "tokenized",
                          "blockchain", "payment", "fintech"],
+    "LATAM & EM": LATAM_WORDS,
 }
 AGENCY_DESK = {   # default desk when no keyword matches
     "federal-reserve-system": "Banking & capital", "comptroller-of-the-currency": "Banking & capital",
@@ -46,6 +48,8 @@ SHORT_AGENCY = {v: k.replace("_", " ") for k, v in fr.AGENCY_SLUGS.items()}
 
 def desks_for(text: str, default: str = "Markets & enforcement") -> list[str]:
     text = (text or "").lower()
+    for phrase in NOT_LATAM:   # e.g. "New Mexico" is not Mexico
+        text = text.replace(phrase, " ")
     found = [d for d, words in DESK_KEYWORDS.items() if any(has_word(text, w) for w in words)]
     return found or [default]
 
@@ -84,7 +88,7 @@ def from_filings(rows: list[dict]) -> list[dict]:
     return [{
         "title": f"{r['company']} · {r['form']}", "date": _to_date(r["filed"]), "source": "EDGAR",
         "agency": "SEC filing", "kind": r["meaning"], "link": r["link"], "summary": r["meaning"],
-        "desks": [r["desk"]], "horizon": [],
+        "desks": [r["desk"]] + (["LATAM & EM"] if is_latam(r["company"]) else []), "horizon": [],
     } for r in rows]
 
 
